@@ -159,7 +159,7 @@ interface Window {
     deleteTour(id: string): Promise<SavedTour[]>;
     getGraphicsDefaults(): Promise<GraphicsSettings>;
     // 領土のデータ。points は 16 ビット整数 (リトルエンディアン) の並び
-    loadHistory(): Promise<{ document: import('./territory-data').TerritoryDocument; points: Uint8Array; events: import('./history-events').EventDocument; info: Record<string, { summary: string; wiki: string }>; eventInfo: Record<string, import('./history-events').EventInfo> }>;
+    loadHistory(): Promise<{ document: import('./territory-data').TerritoryDocument; points: Uint8Array; events: import('./history-events').EventDocument; info: Record<string, { summary: string; wiki: string }>; eventInfo: Record<string, import('./history-events').EventInfo>; invasions: import('./invasion-arrows').InvasionData }>;
     getTexture(name: EarthTextureName): Promise<Uint8Array>;
     // MCP サーバーから届くツールの処理と、その結果の返し方
     onMcpCall(callback: (id: string, tool: string, args: Record<string, unknown>) => void): void;

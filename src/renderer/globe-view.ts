@@ -29,9 +29,10 @@ import { TerrainLabels } from './terrain-labels';
 import { TourCaption } from './tour-caption';
 import { TourPlayer, type TourScene } from './tour';
 import { TimedHighlights } from './timed-highlights';
+import { InvasionArrows, invasionArrows, invasionFact, type InvasionData } from './invasion-arrows';
 import { detailWindow } from './territory-detail';
 import { EventLabels } from './event-labels';
-import { eventWindow, HistoryEvents, HistoryWars, sideFacts, warRecordsAt, type EventInfo, type HistoryEvent, type War } from './history-events';
+import { eventWindow, HistoryEvents, HistoryWars, minLinksAt, sideFacts, warRecordsAt, type EventInfo, type HistoryEvent, type War } from './history-events';
 import { areaScore, FeedQueue, steppedForward, type FeedItem } from './history-feed';
 import { BattleSound } from './battle-sound';
 import { HistoryFeedView } from './history-feed-view';
@@ -553,6 +554,11 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
   let eventsEnabled = true;
   let eventsStale = false;
   let eventsAt = 0; // 出来事を最後に置き直した時刻 (ms)
+  // 攻め込んだ国から戦いの場所へ伸ばす矢印。出ている戦いに合わせて出し入れする
+  const invasionArrowsShown = new InvasionArrows(highlights);
+  let invasions: InvasionData = {};
+  let invasionEvents: HistoryEvent[] = [];
+  let invasionKey = '';
   const EVENT_NAMES_SHOWN = 3; // 戦いと戦争の札に並べる、場所と属する戦争の数
   const WAR_NAMES_SHOWN = 8; // 戦争の札に並べる、参加した国の数
   const EVENT_LIMIT = 40; // 一度に用意する出来事の数 (記事の多い順)
@@ -666,6 +672,8 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     if (info?.places) facts.push(['場所', info.places.slice(0, EVENT_NAMES_SHOWN).join('、')]);
     if (info?.parts) facts.push(['戦争', info.parts.slice(0, EVENT_NAMES_SHOWN).join('、')]);
     facts.push(...sideFacts(info, '交戦'));
+    const invaded = territories && invasionFact(invasions[event.id], (entity) => territories!.entities[entity].ja ?? territories!.entities[entity].name);
+    if (invaded) facts.push(['侵攻', invaded]);
     return { kind: 'event', key, name: event.name, box, content: { facts, summary: info?.summary ?? info?.desc } };
   }
 
@@ -794,14 +802,24 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
       eventsStale = false;
       eventsAt = now;
       // すでに起きた戦いだけを出す。年を進めると、その年に届いたときに現れる
-      eventLabels.setEvents(historyYear !== null && eventsEnabled ? historyEvents.near(historyYear, EVENT_LIMIT, eventWindow(historyYear), 0) : []);
+      invasionEvents = historyYear !== null && eventsEnabled ? historyEvents.near(historyYear, EVENT_LIMIT, eventWindow(historyYear), 0) : [];
+      eventLabels.setEvents(invasionEvents);
+    }
+    // 矢印は、名前を出す戦い (引いているときは記事の多いものだけ) に付ける。ハイライトがまとめて消されたら出し直す
+    const minLinks = minLinksAt(apparentAltitude());
+    const key = `${highlights.clearCount}:${minLinks}:${solar.active ? '' : invasionEvents.map((event) => event.id).join(',')}`;
+    if (key !== invasionKey) {
+      if (!invasionKey.startsWith(`${highlights.clearCount}:`)) invasionArrowsShown.forget();
+      invasionKey = key;
+      invasionArrowsShown.set(solar.active ? [] : invasionArrows(invasionEvents, invasions, minLinks));
     }
     earth.updateTerritory(dt);
   }
 
   // 領土のデータは、初めて過去の年を見るときに読み込む
   async function loadTerritories(): Promise<void> {
-    const { document: source, points, events, info, eventInfo: loadedEventInfo } = await window.weatherApi.loadHistory();
+    const { document: source, points, events, info, eventInfo: loadedEventInfo, invasions: loadedInvasions } = await window.weatherApi.loadHistory();
+    invasions = loadedInvasions;
     territoryInfo = info;
     eventInfo = loadedEventInfo;
     historyEvents = new HistoryEvents(events);

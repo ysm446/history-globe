@@ -169,7 +169,7 @@ const TEXTURES: Record<string, string> = {
 // 領土のデータ (assets/history。scripts/build-territories.py が作る)。頂点は gzip を解いて渡す
 ipcMain.handle('history:load', async () => {
   const dir = path.join(app.getAppPath(), 'assets', 'history');
-  const [document, packed, events, info, eventInfo] = await Promise.all([
+  const [document, packed, events, info, eventInfo, invasions] = await Promise.all([
     fs.promises.readFile(path.join(dir, 'territories.json'), 'utf8'),
     fs.promises.readFile(path.join(dir, 'territories.bin.gz')),
     // 出来事 (scripts/build-events.py が作る)。なくても領土は出す
@@ -178,6 +178,8 @@ ipcMain.handle('history:load', async () => {
     fs.promises.readFile(path.join(dir, 'territory-info.json'), 'utf8').catch(() => '{"info":{}}'),
     // 戦いと戦争の説明 (scripts/build-event-info.py が作る)
     fs.promises.readFile(path.join(dir, 'event-info.json'), 'utf8').catch(() => '{"info":{}}'),
+    // 戦いごとの、攻め込んだ国と矢印の根元 (scripts/build-invasions.py が作る)
+    fs.promises.readFile(path.join(dir, 'invasions.json'), 'utf8').catch(() => '{"invasions":{}}'),
   ]);
   return {
     document: JSON.parse(document),
@@ -185,6 +187,7 @@ ipcMain.handle('history:load', async () => {
     events: JSON.parse(events),
     info: JSON.parse(info).info as Record<string, { summary: string; wiki: string }>,
     eventInfo: JSON.parse(eventInfo).info as Record<string, unknown>,
+    invasions: JSON.parse(invasions).invasions as Record<string, number[][]>,
   };
 });
 
