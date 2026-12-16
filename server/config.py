@@ -70,6 +70,7 @@ DEFAULT_SETTINGS = {
         "show_scale_bar": True,  # 右下の縮尺のバー
         "recording_fps": 30,  # 録画 (Ctrl+F12) の毎秒のコマ数 (30, 60)
         "recording_cursor": False,  # 録画にマウスポインタを入れる。オフのときは録画中のウィンドウでポインタを消す
+        "sfx_volume": 0.7,  # 出来事 (合戦、開戦、成立、滅亡) の効果音の音量 (0〜1。0 で鳴らさない)
     },
     # True で開いている。カメラのパネルは計器のようなものなので、既定では閉じておく
     "panels": {"camera": False, "tours": True},

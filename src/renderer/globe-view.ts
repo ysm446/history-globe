@@ -31,8 +31,9 @@ import { TourPlayer, type TourScene } from './tour';
 import { TimedHighlights } from './timed-highlights';
 import { detailWindow } from './territory-detail';
 import { EventLabels } from './event-labels';
-import { eventWindow, HistoryEvents, HistoryWars } from './history-events';
+import { eventWindow, HistoryEvents, HistoryWars, warRecordsAt } from './history-events';
 import { areaScore, FeedQueue, steppedForward, type FeedItem } from './history-feed';
+import { BattleSound } from './battle-sound';
 import { HistoryFeedView } from './history-feed-view';
 import { labelPoint } from './label-point';
 import { entitySpans, lifeEvents, lifeEventsBetween, type EntitySpan, type LifeEvent } from './territory-life';
@@ -556,6 +557,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
   // 年を進めたときに「いま起きたこと」として知らせる出来事 (戦い、国の成立と滅亡)。左下の速報欄と、その場所に一瞬出る印
   const feedView = new HistoryFeedView(el('history-feed'), el('event-bursts'), EARTH_SURFACE_RADIUS);
   const feedQueue = new FeedQueue();
+  const battleSound = new BattleSound();
   let territories: Territories | null = null;
   let territoryLife: LifeEvent[] | null = null; // 初めて年を進めたときに求める
   let yearFlash = false; // 次に領土を描き直すとき、持ち主が替わった所を光らせるか
@@ -652,7 +654,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
       }
     }
     for (const war of historyWars?.started(previous, year) ?? []) {
-      items.push({ key: `war:${war.id}`, kind: 'war', year: war.start, name: war.name, score: war.links });
+      items.push({ key: `war:${war.id}`, kind: 'war', year: war.start, name: war.name, score: war.links, entities: war.entities });
     }
     for (const war of historyWars?.ended(previous, year) ?? []) {
       items.push({ key: `peace:${war.id}`, kind: 'peace', year: war.end, name: war.name, score: war.links * 0.6 });
@@ -660,14 +662,32 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     feedQueue.push(items, now);
   }
 
+  function happeningPlaces(item: FeedItem): { lat: number; lon: number }[] {
+    if (item.lat !== undefined && item.lon !== undefined) return [{ lat: item.lat, lon: item.lon }];
+    if (item.record !== undefined && territories) return [labelPoint(territories.shape(item.record))];
+    if (item.kind === 'war' && item.entities && territories) {
+      const data = territories;
+      return warRecordsAt(data.records, data.entities, item.entities, item.year).map((record) => labelPoint(data.shape(record)));
+    }
+    return [];
+  }
+
   // 毎フレーム呼ぶ。間が空いていれば、溜まった候補から 1 つ知らせる
   function tellHappening(): void {
     const now = performance.now();
-    const item = eventsEnabled && historyYear !== null ? feedQueue.pop(now) : null;
+    const item = eventsEnabled && historyYear !== null && !demoMotion && !solar.active ? feedQueue.pop(now) : null;
     if (!item) return;
-    let place = item.lat !== undefined && item.lon !== undefined ? { lat: item.lat, lon: item.lon } : null;
-    if (!place && item.record !== undefined && territories) place = labelPoint(territories.shape(item.record));
-    feedView.add(item, place, now);
+    const places = happeningPlaces(item);
+    feedView.add(item, places, now);
+    const visibleXs: number[] = [];
+    for (const place of places) {
+      const screen = toScreen(lonLatToVector3(place.lon, place.lat, EARTH_SURFACE_RADIUS));
+      if (screen && screen.x >= 0 && screen.x <= window.innerWidth && screen.y >= 0 && screen.y <= window.innerHeight) {
+        visibleXs.push(screen.x);
+      }
+    }
+    const onScreenX = visibleXs.length > 0 ? visibleXs.reduce((sum, x) => sum + x, 0) / visibleXs.length : null;
+    battleSound.playEvent(item.kind, item.score, onScreenX, window.innerWidth);
   }
   let territoryMap = false; // 勢力図の表示 (色面を不透明にし、雲を出さない)
   let territoryLayer: TerritoryLayer | null = null;
@@ -2176,6 +2196,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     planetLabelsEnabled = graphics.show_planet_labels;
     headingTapeEnabled = graphics.show_heading_tape;
     scaleBarEnabled = graphics.show_scale_bar;
+    battleSound.setVolume(graphics.sfx_volume);
     populationEnabled = graphics.show_population;
     earth.setPopulationStyle(graphics.population_style);
     if (populationEnabled && !populationRequested) {
@@ -2460,6 +2481,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
   return {
     remote,
     tour,
+    battleSound,
     applyGraphics,
     changeMode: setMode,
     setCameraBookmarks(marks: Record<string, CameraBookmark>): void {

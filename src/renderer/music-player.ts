@@ -13,7 +13,10 @@ export function audioFileName(filePath: string): string {
   return filePath.split(/[\\/]/).pop() ?? filePath;
 }
 
-export function initMusicPlayer(openSettings: () => void) {
+export function initMusicPlayer(
+  openSettings: () => void,
+  ensureRecordingBus?: () => { context: AudioContext; destination: MediaStreamAudioDestinationNode },
+) {
   const toggle = el<HTMLButtonElement>('music-toggle');
   const popup = el('music-popup');
   const volume = el<HTMLInputElement>('music-volume');
@@ -140,19 +143,25 @@ export function initMusicPlayer(openSettings: () => void) {
   }
 
   // 録画に入れる音。初めて頼まれたときに音楽を Web Audio に通し、スピーカーと録画の両方へ流す。
-  // 一度通すと戻せないので、そのあとも同じものを使う。止まっている間は無音の音が流れる
+  // 一度通すと戻せないので、そのあとも同じものを使う。止まっている間は無音の音が流れる。
+  // 効果音の AudioContext が渡されていれば共有し、音楽と効果音の両方を録画に入れる
   let recordingAudio: { context: AudioContext; destination: MediaStreamAudioDestinationNode } | null = null;
+  let sourceConnected = false;
   function recordingTrack(): MediaStreamTrack {
-    if (!recordingAudio) {
-      const context = new AudioContext();
-      const source = context.createMediaElementSource(audio);
-      const destination = context.createMediaStreamDestination();
-      source.connect(context.destination);
-      source.connect(destination);
-      recordingAudio = { context, destination };
+    const bus = ensureRecordingBus ? ensureRecordingBus() : (recordingAudio ??= createRecordingBus());
+    if (!sourceConnected) {
+      const source = bus.context.createMediaElementSource(audio);
+      source.connect(bus.context.destination);
+      source.connect(bus.destination);
+      sourceConnected = true;
     }
-    void recordingAudio.context.resume();
-    return recordingAudio.destination.stream.getAudioTracks()[0];
+    void bus.context.resume();
+    return bus.destination.stream.getAudioTracks()[0];
+  }
+
+  function createRecordingBus(): { context: AudioContext; destination: MediaStreamAudioDestinationNode } {
+    const context = new AudioContext();
+    return { context, destination: context.createMediaStreamDestination() };
   }
 
   return {

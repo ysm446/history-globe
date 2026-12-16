@@ -117,6 +117,7 @@ export function initSettingsDialog(
   onLocationChange: (settings: AppSettings) => void,
   onGraphicsChange: (graphics: GraphicsSettings) => void,
   onAudioChange: (settings: AppSettings) => void,
+  onSfxPreview?: () => void,
 ) {
   const dialog = el<HTMLDialogElement>('settings');
   const locationStatus = el('location-status');
@@ -345,6 +346,12 @@ export function initSettingsDialog(
     f_number: graphicsSlider('f-number', (position) => F_NUMBERS[position], nearestFNumber, (value) => `F${value}`),
     // 対数にして、10 目盛りで 10 倍にする
     globe_size: graphicsSlider('globe-size', (position) => 10 ** (position / 10), (value) => Math.round(10 * Math.log10(value)), formatGlobeSize),
+    sfx_volume: graphicsSlider(
+      'sfx-volume',
+      (position) => position / 100,
+      (value) => Math.round(value * 100),
+      (value) => (value === 0 ? 'オフ' : `${Math.round(value * 100)}%`),
+    ),
   };
 
   // 縦の画角のスライダー。設定には持たず、焦点距離と今の窓の形から求めて連動させる
@@ -436,6 +443,9 @@ export function initSettingsDialog(
   ]) {
     control.addEventListener('change', commitGraphics);
   }
+  sliders.sfx_volume.input.addEventListener('change', () => {
+    if (sliders.sfx_volume.read() > 0) onSfxPreview?.();
+  });
 
   // 既定値はサーバーの設定を元にする。取得できない間はボタンを押せないままにする
   let graphicsDefaults: GraphicsSettings | null = null;

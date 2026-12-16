@@ -73,3 +73,17 @@ test('戦争中の国と、始まった戦争、終わった戦争', async () =>
   assert.deepEqual(wars.started(1336, 1337).map((war) => war.name), ['百年戦争']);
   assert.deepEqual(wars.ended(1452, 1500).map((war) => war.name), ['百年戦争']);
 });
+
+test('開戦した国の領土の行を、広い順に同じ国をまとめて選ぶ', async () => {
+  const { warRecordsAt } = await import('../src/renderer/history-events.ts');
+  const entities = [{}, {}, { relation: true }, {}];
+  const records = [
+    { e: 0, from: 1700, to: 1800, area: 300 },
+    { e: 0, from: 1750, to: 1800, area: 500 },
+    { e: 1, from: 1750, to: 1790, area: 1200 },
+    { e: 2, from: 1750, to: 1790, area: 9000 },
+    { e: 3, from: 1776, to: 1800, area: 800 }, // 開戦の 1 年後に成立した国
+  ];
+  assert.deepEqual(warRecordsAt(records, entities, [0, 1, 2, 3], 1775), [2, 4, 1]);
+  assert.deepEqual(warRecordsAt(records, entities, [0, 1, 3], 1775, 2), [2, 4]);
+});

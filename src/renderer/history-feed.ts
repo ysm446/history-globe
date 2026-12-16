@@ -9,9 +9,10 @@ export interface FeedItem {
   year: number;
   name: string;
   score: number; // 大きいほど優先する。戦いは記事の数、成立と滅亡は国の広さから決める
-  lat?: number; // 戦いの場所。成立と滅亡は record の形から、知らせるときに求める
+  lat?: number; // 戦いの場所。成立と滅亡は record、開戦は entities の形から知らせるときに求める
   lon?: number;
   record?: number;
+  entities?: readonly number[];
 }
 
 // 年が少しだけ先へ進んだか (再生、1 年送り、スライダーを少し動かしたとき)。大きく飛んだときと戻ったときは知らせない

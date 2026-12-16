@@ -52,6 +52,75 @@ const BATTLE_BURST_HTML = `
   <span class="clash-spark" style="--dx:10px;--dy:17px"></span>
 </span>`;
 
+// 開戦の印。参加した国の場所に紅蓮の軍旗が突き立ち、旗布がはためいて衝撃波が広がる
+const WAR_BURST_HTML = `
+<span class="battle-stage war-stage">
+  <span class="burst-ring war-ring-first"></span>
+  <span class="burst-ring war-ring-second"></span>
+  <svg class="battle-swords war-banner" viewBox="0 0 44 44" aria-hidden="true">
+    <g class="war-pole-group">
+      <path class="war-cloth" d="M16 11.5C21 10 26 13 34 11.5L29.8 17 34.5 22.5C26.5 24 21 21 16 22.5Z"/>
+      <path class="war-pole" d="M15.5 36V9.5"/>
+      <path class="war-spear" d="M15.5 5.2L13.2 10h4.6Z"/>
+    </g>
+  </svg>
+  <span class="war-ember" style="--dx:-14px;--dy:-16px"></span>
+  <span class="war-ember" style="--dx:17px;--dy:-14px"></span>
+  <span class="war-ember" style="--dx:20px;--dy:4px"></span>
+  <span class="war-ember" style="--dx:-15px;--dy:6px"></span>
+</span>`;
+
+// 建国・成立の印。黄金の王冠が後光 (旭光) と光の粒を伴って浮かび上がる
+const RISE_BURST_HTML = `
+<span class="battle-stage rise-stage">
+  <span class="burst-ring rise-ring-first"></span>
+  <span class="burst-ring rise-ring-second"></span>
+  <svg class="battle-swords rise-halo" viewBox="0 0 44 44" aria-hidden="true">
+    <path class="rise-rays" d="M22 3.5v6M22 34.5v6M3.5 22h6M34.5 22h6M8.9 8.9l4.2 4.2M30.9 30.9l4.2 4.2M35.1 8.9l-4.2 4.2M13.1 30.9l-4.2 4.2"/>
+  </svg>
+  <svg class="battle-swords rise-emblem" viewBox="0 0 44 44" aria-hidden="true">
+    <g class="rise-crown">
+      <path class="crown-body" d="M10.5 29.5h23l2-13.5-6.8 5.4L22 11.5l-6.7 9.9-6.8-5.4Z"/>
+      <path class="crown-band" d="M10.5 32.5h23"/>
+      <circle class="crown-jewel" cx="22" cy="9.8" r="1.7"/>
+      <circle class="crown-jewel" cx="8.2" cy="14.6" r="1.4"/>
+      <circle class="crown-jewel" cx="35.8" cy="14.6" r="1.4"/>
+    </g>
+  </svg>
+  <span class="rise-mote" style="--dx:-13px;--dy:-20px;--delay:50ms"></span>
+  <span class="rise-mote" style="--dx:14px;--dy:-19px;--delay:110ms"></span>
+  <span class="rise-mote" style="--dx:-19px;--dy:-8px;--delay:160ms"></span>
+  <span class="rise-mote" style="--dx:19px;--dy:-9px;--delay:80ms"></span>
+  <span class="rise-mote" style="--dx:0px;--dy:-24px;--delay:30ms"></span>
+</span>`;
+
+// 滅亡の印。石柱の真ん中に亀裂が走って上部が傾き崩れ、瓦礫と砂塵が落ちる
+const FALL_BURST_HTML = `
+<span class="battle-stage fall-stage">
+  <span class="burst-ring fall-dust-ring"></span>
+  <svg class="battle-swords fall-pillar" viewBox="0 0 44 44" aria-hidden="true">
+    <g class="fall-pillar-base">
+      <path class="pillar-stone" d="M12 34.5h20M14 34.5V32h16v2.5M16 32v-9.5l3.2 2 2.6-3 3 2.5 3.2-2V32Z"/>
+    </g>
+    <g class="fall-pillar-top">
+      <path class="pillar-stone" d="M12 10.5h20M13.5 10.5v2.5h17v-2.5M16 13v8l3.2 2 2.6-3 3 2.5 3.2-2V13Z"/>
+    </g>
+    <path class="fall-crack" d="M13 22.5l6.2 2 2.6-3 3 2.5 6.2-2.5"/>
+  </svg>
+  <span class="fall-debris" style="--dx:-14px;--dy:14px"></span>
+  <span class="fall-debris" style="--dx:16px;--dy:15px"></span>
+  <span class="fall-debris" style="--dx:-8px;--dy:18px"></span>
+  <span class="fall-debris" style="--dx:10px;--dy:19px"></span>
+  <span class="fall-debris" style="--dx:19px;--dy:9px"></span>
+</span>`;
+
+const BURST_HTML: Partial<Record<FeedKind, string>> = {
+  battle: BATTLE_BURST_HTML,
+  war: WAR_BURST_HTML,
+  rise: RISE_BURST_HTML,
+  fall: FALL_BURST_HTML,
+};
+
 interface Burst {
   element: HTMLElement;
   world: THREE.Vector3;
@@ -78,8 +147,8 @@ export class HistoryFeedView {
     this.burstContainer.hidden = !visible;
   }
 
-  // 出来事を 1 つ知らせる。place は地球の上で印を出す場所 (分からなければ速報欄だけ)
-  add(item: FeedItem, place: { lat: number; lon: number } | null, now: number): void {
+  // 出来事を 1 つ知らせる。places は地球の上で印を出す場所 (開戦は参加した複数の国、分からなければ速報欄だけ)
+  add(item: FeedItem, places: readonly { lat: number; lon: number }[], now: number): void {
     const row = document.createElement('li');
     row.className = `feed-row ${item.kind}`;
     const year = document.createElement('span');
@@ -93,17 +162,20 @@ export class HistoryFeedView {
     this.list.append(row);
     this.rows.push({ element: row, until: now + ROW_SECONDS * 1000 });
     while (this.rows.length > MAX_ROWS) this.rows.shift()!.element.remove();
-    if (!place) return;
-    const element = document.createElement('span');
-    element.className = `event-burst ${item.kind}`;
-    if (item.kind === 'battle') {
-      element.style.setProperty('--burst-scale', battleScale(item.score).toFixed(2));
-      element.innerHTML = BATTLE_BURST_HTML;
-    } else {
-      element.innerHTML = `<span class="burst-ring"></span>${ICONS[item.kind]}`;
+    const customHtml = BURST_HTML[item.kind];
+    const scale = battleScale(item.score).toFixed(2);
+    for (const place of places) {
+      const element = document.createElement('span');
+      element.className = `event-burst ${item.kind}`;
+      if (customHtml) {
+        element.style.setProperty('--burst-scale', scale);
+        element.innerHTML = customHtml;
+      } else {
+        element.innerHTML = `<span class="burst-ring"></span>${ICONS[item.kind]}`;
+      }
+      this.burstContainer.append(element);
+      this.bursts.push({ element, world: lonLatToVector3(place.lon, place.lat, this.radius), until: now + BURST_SECONDS * 1000 });
     }
-    this.burstContainer.append(element);
-    this.bursts.push({ element, world: lonLatToVector3(place.lon, place.lat, this.radius), until: now + BURST_SECONDS * 1000 });
   }
 
   clear(): void {

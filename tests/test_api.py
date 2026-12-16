@@ -132,6 +132,7 @@ class SettingsApiTest(unittest.TestCase):
         "show_scale_bar": False,
         "recording_fps": 60,
         "recording_cursor": True,
+        "sfx_volume": 0.4,
     }
 
     def test_graphics_defaults(self):
@@ -199,6 +200,8 @@ class SettingsApiTest(unittest.TestCase):
             {"cloud_flow_speed": 1.5},
             {"cloud_flow_span": 0.5},
             {"cloud_flow_span": 13},
+            {"sfx_volume": -0.1},
+            {"sfx_volume": 1.1},
         ):
             response = self.client.put("/settings/graphics", json={**self.GRAPHICS, **change})
             self.assertEqual(response.status_code, 422)
@@ -233,6 +236,7 @@ class SettingsApiTest(unittest.TestCase):
         self.assertTrue(graphics["show_scale_bar"])
         self.assertEqual(graphics["recording_fps"], 30)
         self.assertFalse(graphics["recording_cursor"])
+        self.assertEqual(graphics["sfx_volume"], 0.7)
         self.assertEqual(graphics["focal_length"], 24)
         self.assertTrue(graphics["depth_of_field"])
         self.assertEqual(graphics["f_number"], 4.0)

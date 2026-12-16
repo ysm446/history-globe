@@ -130,3 +130,32 @@ export class HistoryWars {
     return this.wars.filter((war) => war.end > war.start && war.end > after && war.end <= until);
   }
 }
+
+// 開戦した年に参加していた国の領土の行 (広い順に limit 件まで)。同じ国は一番広い行にまとめる
+export function warRecordsAt(
+  records: ReadonlyArray<{ e: number; from: number; to: number; area: number }>,
+  entities: ReadonlyArray<{ relation?: boolean }>,
+  participants: readonly number[],
+  year: number,
+  limit = 3,
+): number[] {
+  const wanted = new Set(participants.filter((entity) => !entities[entity]?.relation));
+  if (wanted.size === 0) return [];
+  const pick = (slack: number, skip: ReadonlySet<number>): Map<number, number> => {
+    const best = new Map<number, number>();
+    for (let index = 0; index < records.length; index++) {
+      const record = records[index];
+      if (record.from > year + slack) break;
+      if (record.to < year - slack || !wanted.has(record.e) || skip.has(record.e)) continue;
+      const current = best.get(record.e);
+      if (current === undefined || record.area > records[current].area) best.set(record.e, index);
+    }
+    return best;
+  };
+  const chosen = pick(0, new Set());
+  if (chosen.size < wanted.size) {
+    // 独立戦争などで国の成立年と開戦年が 1〜2 年ずれていても拾えるようにする
+    for (const [entity, index] of pick(2, new Set(chosen.keys()))) chosen.set(entity, index);
+  }
+  return [...chosen.values()].sort((a, b) => records[b].area - records[a].area || a - b).slice(0, limit);
+}

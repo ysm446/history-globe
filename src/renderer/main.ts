@@ -262,12 +262,13 @@ async function init(): Promise<void> {
     },
     applyGraphics,
     (settings) => music.apply(settings),
+    () => globe.battleSound.playPreview(),
   );
   // 設定を読めなかったときは、何も起きないままにせず右の知らせに出す
   const openSettings = (tabId?: string): void => {
     settingsDialog.open(tabId).catch((err) => setStatus(status, errorMessage(err), true));
   };
-  const music = initMusicPlayer(() => openSettings('tab-music'));
+  const music = initMusicPlayer(() => openSettings('tab-music'), () => globe.battleSound.ensureRecordingBus());
 
   el('open-settings').addEventListener('click', () => openSettings());
   // 左上の地点を押すとホームへ戻る

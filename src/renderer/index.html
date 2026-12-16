@@ -544,9 +544,19 @@
       </section>
 
       <section id="panel-music" role="tabpanel" aria-labelledby="tab-music" hidden>
+        <h3 class="settings-subhead">曲</h3>
         <ul id="audio-tracks" role="radiogroup" aria-label="再生する曲"></ul>
         <p class="settings-help">曲は assets/bgm/ フォルダに置いたものから選びます。右上の音楽のボタンで再生と停止を切り替え、ボタンにカーソルを合わせると出る縦のバーで音量を変えられます。起動しただけでは鳴らしません。</p>
         <p id="audio-status" class="settings-help" role="status"></p>
+        <h3 class="settings-subhead">効果音</h3>
+        <div class="field-grid">
+          <label for="sfx-volume" data-help="年を進めたときに起きる合戦、開戦、国の成立と滅亡の効果音の音量。0%(オフ)にすると鳴らしません。既定: 70%">出来事の効果音</label>
+          <div class="range-row">
+            <input id="sfx-volume" type="range" min="0" max="100" step="5" />
+            <output id="sfx-volume-value" for="sfx-volume"></output>
+          </div>
+          <button class="reset-button" data-reset="sfx_volume" type="button" aria-label="出来事の効果音の音量を既定に戻す" title="既定に戻す"></button>
+        </div>
       </section>
 
       <section id="panel-credit" class="settings-credit" role="tabpanel" aria-labelledby="tab-credit" hidden>

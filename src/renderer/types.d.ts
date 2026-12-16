@@ -93,6 +93,7 @@ interface GraphicsSettings {
   show_scale_bar: boolean; // 右下の縮尺のバー
   recording_fps: number; // 録画 (Ctrl+F12) の毎秒のコマ数 (30, 60)
   recording_cursor: boolean; // 録画にマウスポインタを入れる。オフのときは録画中のウィンドウでポインタを消す
+  sfx_volume: number; // 出来事 (合戦、開戦、成立、滅亡) の効果音の音量 (0〜1。0 で鳴らさない)
 }
 
 interface PanelSettings {

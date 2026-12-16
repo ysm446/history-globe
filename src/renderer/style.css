@@ -2914,12 +2914,384 @@ label[data-help] {
   }
 }
 
+.event-burst.war {
+  color: #ff6b5c;
+}
+
 .event-burst.rise {
   color: #ffe08a;
 }
 
 .event-burst.fall {
   color: #cfc4ea;
+}
+
+/* 開戦: 軍旗が地に突き立ち、旗布がはためいて紅蓮の波紋が広がる */
+.war-stage .war-ring-first {
+  border: 2px solid #ffb5a1;
+  box-shadow: 0 0 9px rgba(255, 82, 66, 0.9);
+  animation: battle-ring 1000ms cubic-bezier(0.15, 0.75, 0.25, 1) 95ms both;
+}
+
+.war-stage .war-ring-second {
+  border: 1.5px solid #ff4d3d;
+  animation: battle-ring-wide 1600ms ease-out 210ms both;
+}
+
+.war-banner {
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.95)) drop-shadow(0 0 8px rgba(255, 72, 56, 0.85));
+}
+
+.war-pole {
+  fill: none;
+  stroke: #ffd9a3;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+}
+
+.war-spear {
+  fill: #fff2d4;
+}
+
+.war-cloth {
+  fill: #ff5040;
+  stroke: #ffb39e;
+  stroke-width: 1;
+  stroke-linejoin: round;
+  transform-box: view-box;
+  transform-origin: 16px 17px;
+  animation: war-flutter 2600ms ease-out forwards;
+}
+
+.war-pole-group {
+  transform-box: view-box;
+  transform-origin: 15.5px 36px;
+  animation: war-slam 2600ms ease-out forwards;
+}
+
+.war-ember {
+  position: absolute;
+  left: -2px;
+  top: -2px;
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 50%;
+  background: #ffe6c7;
+  box-shadow: 0 0 5px #ff6e4a, 0 0 9px #ff3b24;
+  animation: battle-spark 680ms cubic-bezier(0.16, 0.84, 0.32, 1) 95ms both;
+}
+
+@keyframes war-slam {
+  0% {
+    opacity: 0;
+    transform: translateY(-16px) scale(0.9);
+  }
+  1.5% {
+    opacity: 1;
+  }
+  3.8% {
+    opacity: 1;
+    transform: translateY(2px) scale(1.06);
+  }
+  7%,
+  76% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(0) scale(0.9);
+  }
+}
+
+@keyframes war-flutter {
+  0%,
+  2.8% {
+    transform: scaleX(0.15);
+  }
+  7% {
+    transform: scaleX(1.12) skewY(-6deg);
+  }
+  18% {
+    transform: scaleX(0.95) skewY(4deg);
+  }
+  34% {
+    transform: scaleX(1.05) skewY(-4deg);
+  }
+  52% {
+    transform: scaleX(0.97) skewY(3deg);
+  }
+  72%,
+  100% {
+    transform: scaleX(1) skewY(-2deg);
+  }
+}
+
+/* 建国・成立: 黄金の王冠が後光と光の粒を伴って浮かび上がる */
+.rise-stage .rise-ring-first {
+  border: 2px solid #fff4c2;
+  box-shadow: 0 0 10px rgba(255, 214, 92, 0.85);
+  animation: battle-ring 1150ms cubic-bezier(0.15, 0.75, 0.25, 1) 40ms both;
+}
+
+.rise-stage .rise-ring-second {
+  border: 1.5px solid #f2b938;
+  animation: battle-ring-wide 1700ms ease-out 180ms both;
+}
+
+.rise-halo {
+  filter: drop-shadow(0 0 6px rgba(255, 216, 102, 0.9));
+}
+
+.rise-rays {
+  fill: none;
+  stroke: #ffe799;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  transform-box: view-box;
+  transform-origin: 22px 22px;
+  animation: rise-rays 2600ms ease-out forwards;
+}
+
+.rise-emblem {
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.95)) drop-shadow(0 0 8px rgba(255, 206, 78, 0.85));
+}
+
+.crown-body {
+  fill: #ffd863;
+  stroke: #fff7d6;
+  stroke-width: 1.1;
+  stroke-linejoin: round;
+}
+
+.crown-band {
+  fill: none;
+  stroke: #fff4c9;
+  stroke-width: 2.1;
+  stroke-linecap: round;
+}
+
+.crown-jewel {
+  fill: #ffffff;
+}
+
+.rise-crown {
+  transform-box: view-box;
+  transform-origin: 22px 24px;
+  animation: rise-crown 2600ms cubic-bezier(0.2, 0.8, 0.25, 1) forwards;
+}
+
+.rise-mote {
+  position: absolute;
+  left: -2px;
+  top: -2px;
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 50%;
+  background: #fffce8;
+  box-shadow: 0 0 6px #ffd866;
+  animation: rise-mote 1150ms ease-out var(--delay, 0ms) both;
+}
+
+@keyframes rise-crown {
+  0% {
+    opacity: 0;
+    transform: translateY(11px) scale(0.35);
+  }
+  9% {
+    opacity: 1;
+    transform: translateY(-2.5px) scale(1.14);
+  }
+  17%,
+  76% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.94);
+  }
+}
+
+@keyframes rise-rays {
+  0% {
+    opacity: 0;
+    transform: scale(0.35) rotate(-18deg);
+  }
+  10% {
+    opacity: 0.95;
+    transform: scale(1.15) rotate(4deg);
+  }
+  55% {
+    opacity: 0.55;
+    transform: scale(1.05) rotate(24deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.95) rotate(36deg);
+  }
+}
+
+@keyframes rise-mote {
+  0% {
+    opacity: 0;
+    transform: translate(0, 4px) scale(0.3);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(calc(var(--dx) * 0.35), calc(var(--dy) * 0.3)) scale(1.2);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy)) scale(0.2);
+  }
+}
+
+/* 滅亡: 石柱に亀裂が走って上部が傾き崩れ、瓦礫と砂塵が落ちる */
+.fall-stage .fall-dust-ring {
+  top: 2px;
+  border: 1.8px solid rgba(207, 196, 234, 0.85);
+  animation: fall-dust 1350ms ease-out 130ms both;
+}
+
+.fall-pillar {
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.95)) drop-shadow(0 0 6px rgba(178, 163, 219, 0.6));
+}
+
+.pillar-stone {
+  fill: rgba(196, 185, 224, 0.32);
+  stroke: #ded6f2;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fall-pillar-base {
+  transform-box: view-box;
+  transform-origin: 22px 34px;
+  animation: fall-base 2600ms ease-out forwards;
+}
+
+.fall-pillar-top {
+  transform-box: view-box;
+  transform-origin: 28px 22px;
+  animation: fall-topple 2600ms ease-in-out forwards;
+}
+
+.fall-crack {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 5px #e6dcff);
+  animation: fall-crack 420ms ease-out 50ms both;
+}
+
+.fall-debris {
+  position: absolute;
+  left: -2px;
+  top: -2px;
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 1px;
+  background: #ded6f2;
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.85);
+  animation: fall-debris 780ms cubic-bezier(0.32, 0.04, 0.82, 0.68) 75ms both;
+}
+
+@keyframes fall-base {
+  0% {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  2% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  3.2% {
+    transform: translateX(-1.5px);
+  }
+  4.6% {
+    transform: translateX(1.5px);
+  }
+  6.5%,
+  72% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+
+@keyframes fall-topple {
+  0% {
+    opacity: 0;
+    transform: translateY(1.5px) scale(0.85);
+  }
+  2.2% {
+    opacity: 1;
+    transform: translateY(1.5px) rotate(0deg);
+  }
+  4% {
+    transform: translate(1px, 0) rotate(8deg);
+  }
+  14% {
+    opacity: 0.95;
+    transform: translate(6px, 8px) rotate(32deg);
+  }
+  30% {
+    opacity: 0.35;
+    transform: translate(8px, 12px) rotate(40deg);
+  }
+  45%,
+  100% {
+    opacity: 0;
+    transform: translate(9px, 14px) rotate(44deg);
+  }
+}
+
+@keyframes fall-crack {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.3);
+  }
+  18% {
+    opacity: 1;
+    transform: scaleX(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes fall-debris {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(0deg) scale(0.5);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(calc(var(--dx) * 0.25), -2px) rotate(25deg) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy)) rotate(140deg) scale(0.35);
+  }
+}
+
+@keyframes fall-dust {
+  from {
+    opacity: 0.85;
+    transform: scale(0.45, 0.24);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.9, 1.35);
+  }
 }
 
 @keyframes burst-icon {
