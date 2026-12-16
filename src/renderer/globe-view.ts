@@ -1858,6 +1858,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     earth.setWireframe(graphics.wireframe);
     flatGlobe.setWireframe(graphics.wireframe);
     earth.setVolumeCloudsEnabled(graphics.volume_clouds);
+    earth.setCloudFlow(graphics.cloud_flow ? graphics.cloud_flow_speed : 0, graphics.cloud_flow_span);
     earth.setVolumeCloudStyle({
       resolution: graphics.cloud_resolution / 100,
       edgeDetail: graphics.cloud_edge_detail,
@@ -2140,7 +2141,6 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
       updateSky();
     },
     setWind,
-    setCloudFlow: earth.setCloudFlow.bind(earth),
     setClouds: earth.setCloudData.bind(earth),
     focusLocation,
     startFromOverview,

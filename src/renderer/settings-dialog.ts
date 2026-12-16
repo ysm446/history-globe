@@ -265,6 +265,7 @@ export function initSettingsDialog(
     region_detail: el<HTMLInputElement>('region-detail-toggle'),
     region_relief: el<HTMLInputElement>('region-relief-toggle'),
     volume_clouds: el<HTMLInputElement>('volume-clouds-toggle'),
+    cloud_flow: el<HTMLInputElement>('cloud-flow-toggle'),
     moonlight: el<HTMLInputElement>('moonlight-toggle'),
     cruise_bank: el<HTMLInputElement>('cruise-bank-toggle'),
     lens_flare: el<HTMLInputElement>('lens-flare-toggle'),
@@ -284,6 +285,10 @@ export function initSettingsDialog(
     cloud_edge_sharpness: percentSlider('cloud-edge-sharpness'),
     cloud_puffiness: percentSlider('cloud-puffiness'),
     cloud_height: percentSlider('cloud-height'),
+    // 0.05 時間/秒刻み
+    cloud_flow_speed: graphicsSlider('cloud-flow-speed', (position) => position / 20, (value) => Math.round(value * 20), (value) => `${value.toFixed(2)} 時間/秒`),
+    // 0.5 時間刻み
+    cloud_flow_span: graphicsSlider('cloud-flow-span', (position) => position / 2, (value) => Math.round(value * 2), (value) => `${value.toFixed(1)} 時間`),
     region_bloom: percentSlider('region-bloom'),
     city_glow: percentSlider('city-glow'),
     glint_strength: percentSlider('glint-strength'),

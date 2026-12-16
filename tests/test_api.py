@@ -107,6 +107,9 @@ class SettingsApiTest(unittest.TestCase):
         "cloud_edge_sharpness": 0.9,
         "cloud_puffiness": 1.5,
         "cloud_height": 0.75,
+        "cloud_flow": False,
+        "cloud_flow_speed": 0.5,
+        "cloud_flow_span": 3.0,
         "ui_font": "meiryo-ui",
         "cruise_mode": "stepped",
         "cruise_bank": False,
@@ -182,6 +185,10 @@ class SettingsApiTest(unittest.TestCase):
             {"cloud_puffiness": 2.1},
             {"cloud_height": 0.45},
             {"cloud_height": 3.05},
+            {"cloud_flow_speed": 0},
+            {"cloud_flow_speed": 1.5},
+            {"cloud_flow_span": 0.5},
+            {"cloud_flow_span": 13},
         ):
             response = self.client.put("/settings/graphics", json={**self.GRAPHICS, **change})
             self.assertEqual(response.status_code, 422)
@@ -226,6 +233,9 @@ class SettingsApiTest(unittest.TestCase):
         self.assertEqual(graphics["cloud_edge_sharpness"], 0.3)
         self.assertEqual(graphics["cloud_puffiness"], 1.0)
         self.assertEqual(graphics["cloud_height"], 1.0)
+        self.assertTrue(graphics["cloud_flow"])
+        self.assertEqual(graphics["cloud_flow_speed"], 0.2)
+        self.assertEqual(graphics["cloud_flow_span"], 6.0)
 
     def test_panels_default_to_open(self):
         # カメラのパネルだけは既定で閉じている

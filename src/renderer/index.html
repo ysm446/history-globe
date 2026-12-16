@@ -53,15 +53,6 @@
       <button id="open-settings" type="button" aria-label="設定" title="設定"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.82 1.17V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-2.82-1.12l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.09 14H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.11-2.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 2.82 1.17l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.91 10H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg></button>
     </div>
 
-    <!-- 雲を風に沿って流す試作の操作 (cloud-flow-demo.ts)。天気モードの間だけ出す -->
-    <div id="cloud-flow-demo" hidden>
-      <label class="check-row"><input id="cloud-flow-toggle" type="checkbox" />雲を流す(試作)</label>
-      <label for="cloud-flow-speed" title="1 秒の間に、風で何時間分流すか">速さ <span id="cloud-flow-speed-value"></span></label>
-      <input id="cloud-flow-speed" type="range" min="0.1" max="3" step="0.1" />
-      <label for="cloud-flow-span" title="雲を元の位置へ戻すまでに流す時間。長いほど遠くまで流れますが、重ねた雲のずれが見えやすくなります">流す長さ <span id="cloud-flow-span-value"></span></label>
-      <input id="cloud-flow-span" type="range" min="1" max="12" step="0.5" />
-    </div>
-
     <div id="bottom-right">
       <div id="scale-bar" title="画面の中心での縮尺" hidden>
         <span id="scale-bar-label"></span>
@@ -426,6 +417,24 @@
             <output id="cloud-shadow-value" for="cloud-shadow"></output>
           </div>
           <button class="reset-button" data-reset="cloud_shadow" type="button" aria-label="雲の影の濃さを既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="check-line">
+          <label class="check-row" data-help="雲を、同じ時刻の風に沿ってゆっくり流します。決まった長さだけ流しては元の位置へ戻すので、雲の配置は大きくは変わりません。既定: オン"><input id="cloud-flow-toggle" type="checkbox" />雲を風に沿って流す</label>
+          <button class="reset-button" data-reset="cloud_flow" type="button" aria-label="雲を流す設定を既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="field-grid">
+          <label for="cloud-flow-speed" data-help="1 秒の間に、風で何時間分流すか。既定: 0.2 時間/秒">流れる速さ</label>
+          <div class="range-row">
+            <input id="cloud-flow-speed" type="range" min="1" max="20" step="1" />
+            <output id="cloud-flow-speed-value" for="cloud-flow-speed"></output>
+          </div>
+          <button class="reset-button" data-reset="cloud_flow_speed" type="button" aria-label="流れる速さを既定に戻す" title="既定に戻す"></button>
+          <label for="cloud-flow-span" data-help="雲を元の位置へ戻すまでに流す時間。長いほど遠くまで流れますが、雲の輪郭がぼやけます。既定: 6 時間">流す長さ</label>
+          <div class="range-row">
+            <input id="cloud-flow-span" type="range" min="2" max="24" step="1" />
+            <output id="cloud-flow-span-value" for="cloud-flow-span"></output>
+          </div>
+          <button class="reset-button" data-reset="cloud_flow_span" type="button" aria-label="流す長さを既定に戻す" title="既定に戻す"></button>
         </div>
         <div class="check-line">
           <label class="check-row" data-help="地域ビューと、地球ビューで近づいたときに、雲を厚みのある立体で描きます。衛星の雲の濃さから高さを決めます。GPU の負荷が大きく増えます。既定: オン"><input id="volume-clouds-toggle" type="checkbox" />近づいたときに雲を立体で描く(天気モード。重くなります)</label>

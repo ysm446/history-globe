@@ -52,6 +52,10 @@ DEFAULT_SETTINGS = {
         "cloud_edge_sharpness": 0.3,
         "cloud_puffiness": 1.0,
         "cloud_height": 1.0,  # 1 で上端が約 16km (実際の雲の上限に近い)
+        # 雲を風に沿って流す。cloud-flow.ts を参照
+        "cloud_flow": True,
+        "cloud_flow_speed": 0.2,  # 1 秒に、風で何時間分流すか
+        "cloud_flow_span": 6.0,  # 元の位置へ戻すまでに流す時間 (時間)
         "ui_font": "noto-sans-jp",  # 画面の文字のフォント。ui-font.ts の UI_FONTS を参照
         "cruise_mode": "analog",  # 巡航の操作。analog は押している間に速さが変わり、stepped は 1 回押すごとに 1 段
         "cruise_bank": True,  # 巡航で曲がるときに画面を傾ける

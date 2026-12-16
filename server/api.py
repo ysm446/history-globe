@@ -136,6 +136,9 @@ class GraphicsUpdate(BaseModel):
     show_terrain_labels: bool = False  # 同上
     recording_fps: Literal[30, 60] = 30  # 同上
     recording_cursor: bool = False  # 同上
+    cloud_flow: bool = True  # 同上
+    cloud_flow_speed: float = Field(default=0.2, ge=0.05, le=1)  # 同上
+    cloud_flow_span: float = Field(default=6, ge=1, le=12)  # 同上
 
 
 @app.get("/health")

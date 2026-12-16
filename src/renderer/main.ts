@@ -4,7 +4,6 @@ import { initCustomSelects } from './custom-select';
 import { initDemo } from './demo-controller';
 import { initLensControls } from './camera-panel';
 import { initClockView, setClockTime, showClockPlace } from './clock-view';
-import { initCloudFlowDemo } from './cloud-flow-demo';
 import { initDisplayMenu } from './display-menu';
 import { el, errorMessage, setStatus } from './dom';
 import { initGlobe } from './globe-view';
@@ -108,7 +107,6 @@ async function init(): Promise<void> {
   const { applyPanels, showPanels } = initPanelFolds();
   const globe = initGlobe(selectCity, (next) => showView(next));
   const mapLayers = initMapLayers(globe);
-  const cloudFlowDemo = initCloudFlowDemo(globe);
   // 右下の「表示」のメニュー。設定の「表示」と同じ値を切り替えて保存する
   const displayMenu = initDisplayMenu((changes) => changeGraphics(changes));
   let mode: MapMode = 'normal';
@@ -147,7 +145,6 @@ async function init(): Promise<void> {
     }
     globe.changeMode(next);
     mapLayers.show(next);
-    cloudFlowDemo.setMode(next);
     displayMenu.setContext(next, view);
   }
 

@@ -534,31 +534,6 @@ button.city-label:active {
   --controls-space: 44px; /* 右下の操作部の高さと、上のパネルとの間隔。上のパネルと通知はこの分だけ避ける */
 }
 
-/* 雲を流す試作の操作。右下の操作部のすぐ上に置く */
-#cloud-flow-demo {
-  position: fixed;
-  right: 16px;
-  bottom: calc(16px + var(--controls-space));
-  display: grid;
-  gap: 4px;
-  width: 220px;
-  padding: 10px 12px;
-  color: var(--text-2);
-  font-size: 12px;
-  background: var(--panel);
-  border-radius: 8px;
-  backdrop-filter: var(--glass);
-  box-shadow: var(--panel-glow);
-}
-
-#cloud-flow-demo[hidden] {
-  display: none;
-}
-
-#cloud-flow-demo input[type='range'] {
-  width: 100%;
-}
-
 #bottom-right {
   position: fixed;
   right: 16px;

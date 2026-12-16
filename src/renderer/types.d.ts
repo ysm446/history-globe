@@ -72,6 +72,9 @@ interface GraphicsSettings {
   cloud_edge_detail: number; // 立体の雲の縁の細かさ (0〜1)
   cloud_edge_sharpness: number; // 立体の雲の縁の鋭さ (0〜1)
   cloud_puffiness: number; // 立体の雲のかたまりの起伏。1 がもとの強さ (0〜2)
+  cloud_flow: boolean; // 雲を風に沿って流す
+  cloud_flow_speed: number; // 1 秒に、風で何時間分流すか (0.05〜1)
+  cloud_flow_span: number; // 元の位置へ戻すまでに流す時間 (時間。1〜12)
   cloud_height: number; // 立体の雲の層の厚さの倍率。1 で上端が約 16km (0.5〜3)
   ui_font: UiFont; // 画面の文字のフォント
   cruise_mode: CruiseMode; // 地域ビューの巡航の操作
