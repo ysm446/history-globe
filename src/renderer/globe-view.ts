@@ -31,7 +31,8 @@ import { bearingDegrees, easeInOut, separationDegrees, wrapDegrees, type LonLat 
 import { initPopulationLegend } from './population';
 import { Territories } from './territory-data';
 import { TerritoryLabels } from './territory-labels';
-import { TerritoryLayer } from './territory-layer';
+import { TerritoryLayer, type TerritoryView } from './territory-layer';
+import { cityLightsAt } from './year-scale';
 import {
   frameRegionView,
   addRegionDrag,
@@ -520,13 +521,50 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
   const TERRITORY_OPACITY = 0.6;
   const TERRITORY_MAP_OPACITY = 1.35;
 
-  function showHistoryYear(): void {
-    if (historyYear === null || !territoryLayer) return;
-    if (!territoryLayer.setYear(historyYear)) return;
+  // 帝国などの全体をまとめて 1 色で見せるか、構成する国ごとに分けるか。auto は引いているとまとめ、寄ると分ける
+  let territoryGrouping: 'auto' | 'merged' | 'split' = 'auto';
+  let territorySplit = 0; // 分けたほうを見せる割合 (0〜1)
+  let territoryNamesView: TerritoryView = 'merged'; // 名前を出しているほう
+  // カメラの高さ (レンズの分を換算、地球の半径が 1)。これより高ければまとめ、低ければ分ける。間は混ぜる
+  const TERRITORY_MERGE_ALTITUDE = 1.5;
+  const TERRITORY_SPLIT_ALTITUDE = 0.9;
+
+  function scheduleTerritoryNames(): void {
     window.clearTimeout(territoryNamesTimer);
     territoryNamesTimer = window.setTimeout(() => {
-      if (territoryLayer) territoryLabels.setNames(territoryLayer.names());
+      if (territoryLayer) territoryLabels.setNames(territoryLayer.names(territoryNamesView));
     }, TERRITORY_NAMES_DELAY_MS);
+  }
+
+  function showHistoryYear(): void {
+    if (historyYear === null || !territoryLayer) return;
+    territoryLayer.setYear(historyYear);
+  }
+
+  // 毎フレーム呼ぶ。縮尺に合わせてまとめた表示と分けた表示を入れ替え、見せるほうの画像を焼く
+  function updateTerritory(dt: number): void {
+    earth.setTerritoryVisible(historyYear !== null && !solar.active);
+    earth.setTerritoryOpacity(territoryMap ? TERRITORY_MAP_OPACITY : TERRITORY_OPACITY);
+    earth.setModernLights(historyYear === null ? 1 : cityLightsAt(historyYear));
+    if (historyYear !== null && territoryLayer) {
+      const goal =
+        territoryGrouping === 'auto'
+          ? 1 - THREE.MathUtils.smoothstep(apparentAltitude(), TERRITORY_SPLIT_ALTITUDE, TERRITORY_MERGE_ALTITUDE)
+          : territoryGrouping === 'split' ? 1 : 0;
+      const step = Math.min(1, dt * 3);
+      territorySplit += (goal - territorySplit) * step;
+      if (Math.abs(goal - territorySplit) < 0.01) territorySplit = goal;
+      let baked = false;
+      if (territorySplit < 1) baked = territoryLayer.prepare('merged') || baked;
+      if (territorySplit > 0) baked = territoryLayer.prepare('split') || baked;
+      earth.setTerritorySplit(territorySplit);
+      const view: TerritoryView = territorySplit > 0.5 ? 'split' : 'merged';
+      if (baked || view !== territoryNamesView) {
+        territoryNamesView = view;
+        scheduleTerritoryNames();
+      }
+    }
+    earth.updateTerritory(dt);
   }
 
   // 領土のデータは、初めて過去の年を見るときに読み込む
@@ -534,7 +572,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     const { document: source, points } = await window.weatherApi.loadHistory();
     const data = new Territories(source, new Int16Array(points.slice().buffer));
     territoryLayer = new TerritoryLayer(data, renderer);
-    earth.setTerritoryTexture(territoryLayer.texture);
+    earth.setTerritoryTextures(territoryLayer.texture('merged'), territoryLayer.texture('split'));
     showHistoryYear();
   }
 
@@ -2045,9 +2083,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
       earth.updateClouds(dt);
       earth.setPopulationVisible(populationEnabled && !solar.active);
       earth.updatePopulation(dt);
-      earth.setTerritoryVisible(historyYear !== null && !solar.active);
-      earth.setTerritoryOpacity(territoryMap ? TERRITORY_MAP_OPACITY : TERRITORY_OPACITY);
-      earth.updateTerritory(dt);
+      updateTerritory(dt);
       // 太陽系の場面は地球の球で奥行きを求められないので、ぼかさない。太陽の光のぼけにも使うので、露出より先に決める
       hdr.setDepthOfField(solar.active ? null : depthOfField);
       updateExposure(dt);
@@ -2192,6 +2228,9 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     setHistoryYear,
     setTerritoryMap(on: boolean): void {
       territoryMap = on;
+    },
+    setTerritoryGrouping(grouping: 'auto' | 'merged' | 'split'): void {
+      territoryGrouping = grouping;
     },
     setViewTime(at: Date | null): void {
       viewTime = at;

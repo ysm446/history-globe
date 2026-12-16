@@ -26,6 +26,13 @@ export interface TerritoryDocument {
   records: TerritoryRecord[];
 }
 
+// その年の国の行を、まとめた表示と分けた表示のそれぞれで描く順 (広い順) に並べたもの
+export interface YearGroups {
+  merged: number[]; // まとめた全体と、どこにも属さない国
+  split: number[]; // 構成する国と、どこにも属さない国 (構成する国が 1 つも載っていない全体は、全体のまま)
+  owner: Map<number, number>; // 構成する国の行 → それが属する (一番外側の) 全体の行
+}
+
 export class Territories {
   readonly entities: readonly TerritoryEntity[];
   readonly records: readonly TerritoryRecord[];
@@ -65,6 +72,57 @@ export class Territories {
       if (record.to >= year && !entity.relation && !entity.composite) active.push(index);
     }
     return active.sort((a, b) => this.records[b].area - this.records[a].area || a - b);
+  }
+
+  // その年の国を、まとめた表示と分けた表示に分ける。国どうしの関係は含めない。
+  // 全体が別の全体に属しているときは、一番外側の全体にまとめる
+  groupsAt(year: number): YearGroups {
+    const active: number[] = [];
+    const wholes = new Map<number, number>(); // 全体の entities の番号 → その年の行
+    for (let index = 0; index < this.records.length; index++) {
+      const record = this.records[index];
+      if (record.from > year) break;
+      const entity = this.entities[record.e];
+      if (record.to < year || entity.relation) continue;
+      active.push(index);
+      if (entity.composite) wholes.set(record.e, index);
+    }
+    // その行が属する、その年にある全体の行。なければ -1
+    const parent = (index: number): number => {
+      for (const entity of this.records[index].memberOf ?? []) {
+        const row = wholes.get(entity);
+        if (row !== undefined && row !== index) return row;
+      }
+      return -1;
+    };
+    const root = (index: number): number => {
+      let at = index;
+      for (let depth = 0; depth < 8; depth++) {
+        const up = parent(at);
+        if (up < 0) break;
+        at = up;
+      }
+      return at;
+    };
+    const groups: YearGroups = { merged: [], split: [], owner: new Map() };
+    const filled = new Set<number>(); // 構成する国が載っている全体
+    for (const index of active) {
+      const top = root(index);
+      if (top === index) groups.merged.push(index);
+      if (this.entities[this.records[index].e].composite) continue;
+      groups.split.push(index);
+      if (top !== index) {
+        groups.owner.set(index, top);
+        filled.add(top);
+      }
+    }
+    for (const index of groups.merged) {
+      if (this.entities[this.records[index].e].composite && !filled.has(index)) groups.split.push(index);
+    }
+    const byArea = (a: number, b: number): number => this.records[b].area - this.records[a].area || a - b;
+    groups.merged.sort(byArea);
+    groups.split.sort(byArea);
+    return groups;
   }
 
   // 行の形。多角形の並びで、多角形は輪 (経度, 緯度を交互に並べた配列。度) の並び。輪は閉じる点を持たない

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FIRST_YEAR, LAST_YEAR, positionOf, tickLabel, yearAt, yearLabel } from '../src/renderer/year-scale.ts';
+import { cityLightsAt, FIRST_YEAR, LAST_YEAR, positionOf, tickLabel, yearAt, yearLabel } from '../src/renderer/year-scale.ts';
 
 test('両端はデータの最初と最後の年', () => {
   assert.equal(yearAt(0), FIRST_YEAR);
@@ -32,4 +32,12 @@ test('年の書き方', () => {
   assert.equal(yearLabel(1600), '1600年');
   assert.equal(tickLabel(-1000), '前1000');
   assert.equal(tickLabel(1500), '1500');
+});
+
+test('街明かりは電灯が広まる前は出さず、現代で元の明るさ', () => {
+  assert.equal(cityLightsAt(1600), 0);
+  assert.equal(cityLightsAt(1880), 0);
+  assert.ok(cityLightsAt(1940) > 0 && cityLightsAt(1940) < 0.5);
+  assert.equal(cityLightsAt(2000), 1);
+  assert.equal(cityLightsAt(2024), 1);
 });

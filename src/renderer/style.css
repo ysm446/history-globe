@@ -2412,6 +2412,16 @@ label[data-help] {
   right: 16px;
 }
 
+#territory-grouping {
+  position: absolute;
+  left: 16px;
+  min-width: 8.5em;
+}
+
+#territory-grouping:disabled {
+  opacity: 0.4;
+}
+
 #territory-map[aria-pressed='true'] {
   color: var(--text);
   font-weight: 600;

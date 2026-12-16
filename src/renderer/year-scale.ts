@@ -38,6 +38,14 @@ export function yearLabel(year: number): string {
   return year < 0 ? `紀元前${-year}年` : `${year}年`;
 }
 
+// 夜の街明かり (今の衛星写真) をどのくらい出すか (0〜1)。電灯が広まる前は出さず、現代へ向けて少しずつ明るくする
+const LIGHTS_FROM = 1880;
+const LIGHTS_FULL = 2000;
+export function cityLightsAt(year: number): number {
+  const t = Math.min(1, Math.max(0, (year - LIGHTS_FROM) / (LIGHTS_FULL - LIGHTS_FROM)));
+  return t * t;
+}
+
 // スライダーの下に出す目盛りの年
 export const TICK_YEARS: readonly number[] = [-3000, -1000, 0, 500, 1000, 1500, 1800, 1900, 2000];
 

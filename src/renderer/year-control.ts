@@ -5,10 +5,23 @@ import { FIRST_YEAR, LAST_YEAR, positionOf, TICK_YEARS, tickLabel, yearAt, yearL
 
 const STEPS = 2000; // スライダーの刻みの数
 
-export function initYearControl(onYear: (year: number | null) => void, onMap: (on: boolean) => void) {
+export type TerritoryGrouping = 'auto' | 'merged' | 'split';
+const GROUPINGS: ReadonlyArray<{ value: TerritoryGrouping; label: string }> = [
+  { value: 'auto', label: '帝国: 自動' },
+  { value: 'merged', label: '帝国: まとめる' },
+  { value: 'split', label: '帝国: 分ける' },
+];
+
+export function initYearControl(
+  onYear: (year: number | null) => void,
+  onMap: (on: boolean) => void,
+  onGrouping: (grouping: TerritoryGrouping) => void,
+) {
   const slider = el<HTMLInputElement>('year-slider');
   const label = el('year-label');
   const mapButton = el('territory-map');
+  const groupingButton = el('territory-grouping');
+  let grouping = 0;
   let year = LAST_YEAR;
 
   slider.min = '0';
@@ -28,6 +41,7 @@ export function initYearControl(onYear: (year: number | null) => void, onMap: (o
     slider.setAttribute('aria-valuetext', label.textContent);
     slider.style.setProperty('--fill', `${(Number(slider.value) / STEPS) * 100}%`);
     mapButton.toggleAttribute('disabled', modern);
+    groupingButton.toggleAttribute('disabled', modern);
     onYear(modern ? null : year);
   }
 
@@ -40,6 +54,13 @@ export function initYearControl(onYear: (year: number | null) => void, onMap: (o
     mapButton.setAttribute('aria-pressed', String(on));
     onMap(on);
     mapButton.blur(); // フォーカスが残ると W/A/S/D などが効かないことがある
+  });
+  // 押すたびに、自動、まとめる、分ける の順に替わる
+  groupingButton.addEventListener('click', () => {
+    grouping = (grouping + 1) % GROUPINGS.length;
+    groupingButton.textContent = GROUPINGS[grouping].label;
+    onGrouping(GROUPINGS[grouping].value);
+    groupingButton.blur();
   });
   slider.addEventListener('change', () => slider.blur());
   show(LAST_YEAR, true);

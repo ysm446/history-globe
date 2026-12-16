@@ -124,7 +124,10 @@ uniform float uCityGlow;
 uniform sampler2D uGlowMap;
 uniform sampler2D uPopulation;
 uniform float uPopulationAmount;
-uniform sampler2D uTerritory; // その年の領土 (territory-layer.ts)。色面は半透明、縁の線は不透明で焼いてある
+uniform sampler2D uTerritory; // その年の領土 (territory-layer.ts)。色面は半透明、縁の線は不透明で焼いてある。帝国などは全体を 1 色でまとめたもの
+uniform sampler2D uTerritorySplit; // 同じ年の、構成する国ごとに分けたもの
+uniform float uTerritorySplitAmount; // 分けたほうを見せる割合 (0〜1)
+uniform float uModernLights; // 今の街明かりを出す割合 (0〜1)。電灯のない時代を見ている間は消す
 uniform float uTerritoryAmount; // 現れ具合 (0〜1)
 uniform float uTerritoryOpacity; // 色面の濃さ。1 を超えると色面も不透明になる (勢力図の表示)
 uniform float uPopulationStyle; // 0 はヒートマップ、1 は大きさの変わる点、2 は同じ大きさの点
@@ -270,7 +273,7 @@ void main() {
     lights *= exp(-cloudAt(throughCloud, dFdx(vUv), dFdy(vUv)) * ${CITY_LIGHT_EXTINCTION.toFixed(1)} * uShadowAmount);
   }
   lights *= 1.0 - uPopulationAmount * ${POPULATION_DIMS_CITY_LIGHTS.toFixed(2)};
-  lights *= 1.0 - uTerritoryAmount; // 過去の年を見ている間は、今の街明かりを消す
+  lights *= uModernLights;
   color +=vec3(1.0, 0.6, 0.26) * lights * 4.5; // 画面の白より明るくして、にじませる
 
   // 街明かりの暈。遠くから見て 1 画素が縮小段階より広いときは、その画素の広さに合わせて粗い段を引く
@@ -281,7 +284,7 @@ void main() {
     float path = min(1.0 / max(dot(n, view), 0.01), ${GLOW_MAX_PATH.toFixed(1)});
     float glowLight = glow * path * uCityGlow * ${GLOW_BRIGHTNESS.toFixed(2)} * (1.0 - dayMask)
       * (1.0 - uPopulationAmount * ${POPULATION_DIMS_CITY_LIGHTS.toFixed(2)})
-      * (1.0 - uTerritoryAmount);
+      * uModernLights;
     if (uShadowAmount > 0.0) {
       vec3 throughCloud = normalize(n + view * uCloudAltitude / max(dot(n, view), 0.25));
       glowLight *= exp(-cloudAt(throughCloud, dFdx(vUv), dFdy(vUv)) * ${CITY_LIGHT_EXTINCTION.toFixed(1)} * uShadowAmount);
@@ -301,7 +304,10 @@ void main() {
 
   // 領土の色。陸にだけ重ね、粗い領土の形を海岸線で切りそろえる。大気より下に置き、昼夜の陰も受ける
   if (uTerritoryAmount > 0.0) {
-    vec4 territory = texture2D(uTerritory, vUv);
+    vec4 territory;
+    if (uTerritorySplitAmount <= 0.0) territory = texture2D(uTerritory, vUv);
+    else if (uTerritorySplitAmount >= 1.0) territory = texture2D(uTerritorySplit, vUv);
+    else territory = mix(texture2D(uTerritory, vUv), texture2D(uTerritorySplit, vUv), uTerritorySplitAmount);
     float land = 1.0 - smoothstep(0.25, 0.55, waterMask);
     vec3 flatColor = territory.rgb * (0.16 + 0.84 * light);
     color = mix(color, flatColor, min(1.0, territory.a * uTerritoryOpacity) * land * uTerritoryAmount);
@@ -474,6 +480,7 @@ export class RealisticEarth {
   private territoryWanted = false;
   private territoryFade = 0;
   private territoryOpacity = 0.6;
+  private modernLights = 1;
   private readonly haze = { value: 1 };
   private readonly atmosphereThinness = { value: 1 };
   private readonly volume: VolumeClouds;
@@ -514,6 +521,9 @@ export class RealisticEarth {
         uPopulation: { value: null },
         uPopulationAmount: { value: 0 },
         uTerritory: { value: null },
+        uTerritorySplit: { value: null },
+        uTerritorySplitAmount: { value: 0 },
+        uModernLights: { value: 1 },
         uTerritoryAmount: { value: 0 },
         uTerritoryOpacity: { value: 0.6 },
         uPopulationStyle: { value: POPULATION_STYLE_CODES.dots },
@@ -776,8 +786,20 @@ export class RealisticEarth {
     this.material.uniforms.uPopulationAmount.value = easeInOut(this.populationFade);
   }
 
-  setTerritoryTexture(texture: THREE.Texture): void {
-    this.material.uniforms.uTerritory.value = texture;
+  // merged は帝国などの全体を 1 色でまとめた画像、split は構成する国ごとに分けた画像
+  setTerritoryTextures(merged: THREE.Texture, split: THREE.Texture): void {
+    this.material.uniforms.uTerritory.value = merged;
+    this.material.uniforms.uTerritorySplit.value = split;
+  }
+
+  // 分けたほうを見せる割合 (0〜1)
+  setTerritorySplit(amount: number): void {
+    this.material.uniforms.uTerritorySplitAmount.value = amount;
+  }
+
+  // 今の街明かりを出す割合 (0〜1)。切り替えるとなめらかに変わる
+  setModernLights(amount: number): void {
+    this.modernLights = amount;
   }
 
   setTerritoryVisible(visible: boolean): void {
@@ -802,6 +824,7 @@ export class RealisticEarth {
     uniforms.uTerritoryAmount.value = easeInOut(this.territoryFade);
     const step = Math.min(1, dt * 4);
     uniforms.uTerritoryOpacity.value += (this.territoryOpacity - uniforms.uTerritoryOpacity.value) * step;
+    uniforms.uModernLights.value += (this.modernLights - uniforms.uModernLights.value) * step;
   }
 
   // 地球ごと隠すときは途中の状態を残さない。次に見せるときは最初から現れる

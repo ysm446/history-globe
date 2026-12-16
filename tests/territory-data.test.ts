@@ -64,3 +64,31 @@ test('年の範囲と名前', () => {
 test('頂点の数が合わなければ読み込まない', () => {
   assert.throws(() => new Territories({ version: 1, unitsPerDegree: 100, entities: [], records: [] }, new Int16Array(2)));
 });
+
+test('まとめた表示と分けた表示に分ける', () => {
+  const entity = (name: string, composite = false) => ({ name, ja: null, wikidata: null, wikipedia: null, jaWikipedia: null, ...(composite ? { composite } : {}) });
+  const document: TerritoryDocument = {
+    version: 1,
+    unitsPerDegree: 100,
+    entities: [entity('Home'), entity('Colony'), entity('(Empire)', true), entity('Other'), entity('(Inner)', true), entity('Town'), entity('(Empty)', true)],
+    records: [
+      { e: 0, from: 0, to: 10, area: 5, parts: [[3]], memberOf: [2] },
+      { e: 1, from: 0, to: 10, area: 9, parts: [[3]], memberOf: [2] },
+      { e: 2, from: 0, to: 5, area: 20, parts: [[3]] },
+      { e: 3, from: 0, to: 10, area: 7, parts: [[3]] },
+      { e: 4, from: 0, to: 5, area: 2, parts: [[3]], memberOf: [2] },
+      { e: 5, from: 0, to: 10, area: 1, parts: [[3]], memberOf: [4] },
+      { e: 6, from: 0, to: 10, area: 3, parts: [[3]] },
+    ],
+  };
+  const data = new Territories(document, new Int16Array(7 * 3 * 2));
+  const early = data.groupsAt(3);
+  assert.deepEqual(early.merged, [2, 3, 6]);
+  assert.deepEqual(early.split, [1, 3, 0, 6, 5]); // (Empty) は構成する国がないので、全体のまま
+  assert.deepEqual([...early.owner], [[0, 2], [1, 2], [5, 2]]); // Town は (Inner) を通じて (Empire) に属する
+  // 全体がなくなった年は、構成していた国がそれぞれ独り立ちする
+  const late = data.groupsAt(8);
+  assert.deepEqual(late.merged, [1, 3, 0, 6, 5]);
+  assert.deepEqual(late.split, [1, 3, 0, 6, 5]);
+  assert.equal(late.owner.size, 0);
+});
