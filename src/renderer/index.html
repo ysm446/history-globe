@@ -16,6 +16,7 @@
     <div id="solar-labels" hidden></div>
     <div id="city-labels" hidden></div>
     <div id="country-labels" hidden></div>
+    <div id="territory-labels" hidden></div>
     <div id="terrain-labels" hidden></div>
     <div id="highlight-labels"></div>
 
@@ -37,9 +38,9 @@
       <div id="time-panel">
         <div id="time-head">
           <time id="clock-time"></time>
-          <div id="clock-date" role="button" tabindex="0" aria-haspopup="menu" aria-expanded="false" aria-controls="date-menu" title="日付を選ぶ (3 日前まで)"></div>
+          <div id="clock-date" role="button" tabindex="0" aria-haspopup="menu" aria-expanded="false" aria-controls="date-menu" title="季節を選ぶ"></div>
         </div>
-        <div id="time-control" class="range-row"><input id="time-slider" type="range" aria-label="過去の時刻" /></div>
+        <div id="time-control" class="range-row"><input id="time-slider" type="range" aria-label="時刻" /></div>
         <div id="sun-marks" aria-hidden="true"></div>
       </div>
       </div>
@@ -137,6 +138,16 @@
         <div class="legend-bar" id="population-legend-bar"></div>
         <div class="legend-scale" id="population-legend-scale"></div>
         <div class="legend-caption">人口密度 人/km²(GHS-POP 2025 年推計)</div>
+      </div>
+      <div id="year-control">
+        <div id="year-head">
+          <button id="year-prev" type="button" aria-label="1 年前へ" title="1 年前へ">◀</button>
+          <output id="year-label" for="year-slider">現代</output>
+          <button id="year-next" type="button" aria-label="1 年後へ" title="1 年後へ">▶</button>
+          <button id="territory-map" type="button" aria-pressed="false" title="領土を不透明な色面で見せ、雲を隠す">勢力図</button>
+        </div>
+        <div class="range-row"><input id="year-slider" type="range" aria-label="年" /></div>
+        <div id="year-ticks" aria-hidden="true"></div>
       </div>
     </div>
 

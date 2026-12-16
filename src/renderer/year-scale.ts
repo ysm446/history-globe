@@ -1,0 +1,46 @@
+// 年のスライダーの目盛り。現代に近いほど広く取る。DOM に依存しない
+// [スライダーの位置 (0〜1), 年]。間は直線でつなぐ。最後の年はデータの最後の年に合わせて伸ばす
+const ANCHORS: ReadonlyArray<readonly [number, number]> = [
+  [0, -3400],
+  [0.1, -1000],
+  [0.25, 0],
+  [0.45, 1000],
+  [0.62, 1500],
+  [0.8, 1800],
+  [1, 2024],
+];
+
+export const FIRST_YEAR = ANCHORS[0][1];
+export const LAST_YEAR = ANCHORS[ANCHORS.length - 1][1];
+
+// 年は整数。紀元 0 年はないが、データが 0 を紀元前 1 年の次の年として持つので、そのまま通す
+export function yearAt(position: number): number {
+  const p = Math.min(1, Math.max(0, position));
+  for (let i = 1; i < ANCHORS.length; i++) {
+    const [p0, y0] = ANCHORS[i - 1];
+    const [p1, y1] = ANCHORS[i];
+    if (p <= p1) return Math.round(y0 + ((p - p0) / (p1 - p0)) * (y1 - y0));
+  }
+  return LAST_YEAR;
+}
+
+export function positionOf(year: number): number {
+  const y = Math.min(LAST_YEAR, Math.max(FIRST_YEAR, year));
+  for (let i = 1; i < ANCHORS.length; i++) {
+    const [p0, y0] = ANCHORS[i - 1];
+    const [p1, y1] = ANCHORS[i];
+    if (y <= y1) return p0 + ((y - y0) / (y1 - y0)) * (p1 - p0);
+  }
+  return 1;
+}
+
+export function yearLabel(year: number): string {
+  return year < 0 ? `紀元前${-year}年` : `${year}年`;
+}
+
+// スライダーの下に出す目盛りの年
+export const TICK_YEARS: readonly number[] = [-3000, -1000, 0, 500, 1000, 1500, 1800, 1900, 2000];
+
+export function tickLabel(year: number): string {
+  return year < 0 ? `前${-year}` : String(year);
+}

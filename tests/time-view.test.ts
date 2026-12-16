@@ -103,3 +103,12 @@ test('一番古い時刻も受け付ける範囲 (97 時間) に収まる', () =
   const oldest = windowStart(MAX_DAYS_BACK, now, 9 * 3600);
   assert.ok((now - oldest) / 3600_000 <= 97);
 });
+
+test('季節の日が今日から何日前か', async () => {
+  const { daysBackTo } = await import('../src/renderer/time-view.ts');
+  const now = Date.parse('2026-12-16T05:00:00Z'); // 日本では 16 日 14 時
+  assert.equal(daysBackTo(12, 16, now, 9 * 3600), 0);
+  assert.equal(daysBackTo(9, 23, now, 9 * 3600), 84);
+  assert.equal(daysBackTo(12, 22, now, 9 * 3600), -6); // これから来る日は負
+  assert.equal(daysBackTo(12, 16, now, -10 * 3600), -1); // ハワイではまだ 15 日
+});

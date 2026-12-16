@@ -13,6 +13,7 @@ import { initMusicPlayer } from './music-player';
 import { initScreenRecorder } from './screen-recorder';
 import { initSettingsDialog } from './settings-dialog';
 import { initTimeControl } from './time-control';
+import { initYearControl } from './year-control';
 import { initTooltips } from './tooltip';
 import { initTourPanel } from './tour-panel';
 import { applyUiFont } from './ui-font';
@@ -204,6 +205,9 @@ async function init(): Promise<void> {
     globe.showPlace(place);
     showCity(place);
   }
+
+  // 年のスライダー。null は現代
+  initYearControl(globe.setHistoryYear, globe.setTerritoryMap);
 
   // 過去の時刻。null は今で、太陽と時計が追従する。雲は時刻によらず、選んだセットのまま
   const timeControl = initTimeControl(

@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, protocol, shell } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
+import zlib from 'node:zlib';
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { parseByteRange } from './byte-range';
@@ -159,6 +160,16 @@ const TEXTURES: Record<string, string> = {
   'earth-water': 'earth-water.png',
   population: 'population.png', // 人口の分布 (scripts/build-population.py で作る)
 };
+
+// 領土のデータ (assets/history。scripts/build-territories.py が作る)。頂点は gzip を解いて渡す
+ipcMain.handle('history:load', async () => {
+  const dir = path.join(app.getAppPath(), 'assets', 'history');
+  const [document, packed] = await Promise.all([
+    fs.promises.readFile(path.join(dir, 'territories.json'), 'utf8'),
+    fs.promises.readFile(path.join(dir, 'territories.bin.gz')),
+  ]);
+  return { document: JSON.parse(document), points: new Uint8Array(zlib.gunzipSync(packed)) };
+});
 
 ipcMain.handle('texture:get', async (_event, name: string) => {
   const file = Object.hasOwn(TEXTURES, name) ? TEXTURES[name] : null;

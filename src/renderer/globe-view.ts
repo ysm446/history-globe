@@ -29,6 +29,9 @@ import { TourCaption } from './tour-caption';
 import { TourPlayer, type TourScene } from './tour';
 import { bearingDegrees, easeInOut, separationDegrees, wrapDegrees, type LonLat } from './math';
 import { initPopulationLegend } from './population';
+import { Territories } from './territory-data';
+import { TerritoryLabels } from './territory-labels';
+import { TerritoryLayer } from './territory-layer';
 import {
   frameRegionView,
   addRegionDrag,
@@ -384,7 +387,8 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     const fade = easeInOut(mapLineFade);
     coastlines.setOpacity(fade * lerp(EARTH_COASTLINE_OPACITY, REGION_COASTLINE_OPACITY, regionBlend));
     const border = lerp(EARTH_BORDER_OPACITY, REGION_BORDER_OPACITY, regionBlend);
-    borders.setOpacity(fade * Math.min(1, border * borderStrength));
+    // 過去の年を見ている間は、今の国境線を領土と入れ替わりに隠す
+    borders.setOpacity(fade * Math.min(1, border * borderStrength) * (1 - earth.territoryAmount));
   }
 
   // 毎フレーム呼ぶ。太陽系では描かない
@@ -505,6 +509,47 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
   const countryLabels = new CountryLabels(el('country-labels'), EARTH_SURFACE_RADIUS);
   let terrainLabelsEnabled = false;
   const terrainLabels = new TerrainLabels(el('terrain-labels'), EARTH_SURFACE_RADIUS);
+  // 年のスライダーで見ている年の領土。null は現代で、領土を出さず、今の国境線と都市名、国名を出す
+  const territoryLabels = new TerritoryLabels(el('territory-labels'), EARTH_SURFACE_RADIUS);
+  let historyYear: number | null = null;
+  let territoryMap = false; // 勢力図の表示 (色面を不透明にし、雲を出さない)
+  let territoryLayer: TerritoryLayer | null = null;
+  let territoryLoading: Promise<void> | null = null;
+  let territoryNamesTimer = 0;
+  const TERRITORY_NAMES_DELAY_MS = 120; // 年を動かしている間は、名前を置き直さない
+  const TERRITORY_OPACITY = 0.6;
+  const TERRITORY_MAP_OPACITY = 1.35;
+
+  function showHistoryYear(): void {
+    if (historyYear === null || !territoryLayer) return;
+    if (!territoryLayer.setYear(historyYear)) return;
+    window.clearTimeout(territoryNamesTimer);
+    territoryNamesTimer = window.setTimeout(() => {
+      if (territoryLayer) territoryLabels.setNames(territoryLayer.names());
+    }, TERRITORY_NAMES_DELAY_MS);
+  }
+
+  // 領土のデータは、初めて過去の年を見るときに読み込む
+  async function loadTerritories(): Promise<void> {
+    const { document: source, points } = await window.weatherApi.loadHistory();
+    const data = new Territories(source, new Int16Array(points.slice().buffer));
+    territoryLayer = new TerritoryLayer(data, renderer);
+    earth.setTerritoryTexture(territoryLayer.texture);
+    showHistoryYear();
+  }
+
+  function setHistoryYear(year: number | null): void {
+    historyYear = year;
+    if (year !== null && !territoryLoading) {
+      territoryLoading = loadTerritories().catch((err) => {
+        console.error('territory data load failed', err);
+        territoryLoading = null; // 次に年を動かしたときに読み直す
+      });
+    }
+    showHistoryYear();
+    syncCityLabels();
+  }
+
   const infoCard = new InfoCard(document.body); // 都市、国、地形の名前に乗せたときの詳しい情報
   const cameraPanel = new CameraPanel(camera, GLOBE_RADIUS);
   const scaleBar = new ScaleBar(camera, GLOBE_RADIUS);
@@ -1520,8 +1565,11 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
 
   // デモの間は出さない。デモは行き先の都市だけをマーカーで見せる
   function syncCityLabels(): void {
-    cityLabels.setVisible(cityLabelsEnabled && !demoMotion && !solar.active);
-    countryLabels.setVisible(countryLabelsEnabled && !demoMotion && !solar.active);
+    // 過去の年を見ている間は、今の都市名と国名 (国旗) を隠し、その年の国の名前を出す
+    const modern = historyYear === null;
+    cityLabels.setVisible(cityLabelsEnabled && modern && !demoMotion && !solar.active);
+    countryLabels.setVisible(countryLabelsEnabled && modern && !demoMotion && !solar.active);
+    territoryLabels.setVisible(!modern && !demoMotion && !solar.active);
     terrainLabels.setVisible(terrainLabelsEnabled && !demoMotion && !solar.active);
   }
 
@@ -1761,7 +1809,8 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     cityLabels.update(toScreen, [...markerBox, ...highlightBoxes], apparentAltitude());
     const cityBoxes = cityLabels.shownBoxes();
     countryLabels.update(toScreen, [...markerBox, ...highlightBoxes, ...cityBoxes], apparentAltitude(), highlights.activeCountries());
-    terrainLabels.update(toScreen, [...markerBox, ...highlightBoxes, ...cityBoxes, ...countryLabels.shownBoxes()], apparentAltitude(), camera);
+    territoryLabels.update(toScreen, [...markerBox, ...highlightBoxes], apparentAltitude());
+    terrainLabels.update(toScreen, [...markerBox, ...highlightBoxes, ...cityBoxes, ...countryLabels.shownBoxes(), ...territoryLabels.shownBoxes()], apparentAltitude(), camera);
     const hovered = hoverPointer.inside && !hoverPointer.pressed ? terrainLabels.pickAt(hoverPointer.x, hoverPointer.y) : null;
     const infoTarget = hoverTarget(hovered);
     infoCard.update(infoTarget, performance.now());
@@ -1974,7 +2023,9 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     sky.follow(camera.position);
     sky.advance(dt);
     // 太陽系へ引いて地球が小さく写るようになったら、雲は描かない
-    earth.setCloudsEnabled(mode === 'weather' && (!solar.active || solar.earthPixels() >= CLOUD_LOD_PIXELS));
+    // 勢力図の表示では、領土が隠れないよう雲を出さない
+    const mapOnly = historyYear !== null && territoryMap;
+    earth.setCloudsEnabled(mode === 'weather' && !mapOnly && (!solar.active || solar.earthPixels() >= CLOUD_LOD_PIXELS));
     updateRegionBlend(dt);
     updateMapLines(dt);
     if (tourTime && tourTime.elapsed < TOUR_TIME_SECONDS) {
@@ -1994,6 +2045,9 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
       earth.updateClouds(dt);
       earth.setPopulationVisible(populationEnabled && !solar.active);
       earth.updatePopulation(dt);
+      earth.setTerritoryVisible(historyYear !== null && !solar.active);
+      earth.setTerritoryOpacity(territoryMap ? TERRITORY_MAP_OPACITY : TERRITORY_OPACITY);
+      earth.updateTerritory(dt);
       // 太陽系の場面は地球の球で奥行きを求められないので、ぼかさない。太陽の光のぼけにも使うので、露出より先に決める
       hdr.setDepthOfField(solar.active ? null : depthOfField);
       updateExposure(dt);
@@ -2134,6 +2188,10 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     changeMode: setMode,
     setCameraBookmarks(marks: Record<string, CameraBookmark>): void {
       cameraBookmarks = { ...marks };
+    },
+    setHistoryYear,
+    setTerritoryMap(on: boolean): void {
+      territoryMap = on;
     },
     setViewTime(at: Date | null): void {
       viewTime = at;

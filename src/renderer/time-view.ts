@@ -16,6 +16,24 @@ export function dayStart(daysBack: number, now: number, offsetSeconds: number | 
   return Math.floor((now + shift) / DAY_MS) * DAY_MS - daysBack * DAY_MS - shift;
 }
 
+// 日付のメニューで選べる季節の日。太陽の高さと昼の長さが季節でどう変わるかを見るためのもので、日付はおおよそ
+export const SEASON_DAYS: ReadonlyArray<{ note: string; month: number; day: number }> = [
+  { note: '春分', month: 3, day: 20 },
+  { note: '夏至', month: 6, day: 21 },
+  { note: '秋分', month: 9, day: 23 },
+  { note: '冬至', month: 12, day: 22 },
+];
+
+// 今年のその月日が、今日から何日前か (これから来る日は負)。offsetSeconds は時計の時差で、null はパソコンの時刻
+export function daysBackTo(month: number, day: number, now: number, offsetSeconds: number | null): number {
+  const today = dayStart(0, now, offsetSeconds);
+  const target =
+    offsetSeconds === null
+      ? new Date(new Date(now).getFullYear(), month - 1, day).getTime()
+      : Date.UTC(new Date(now + offsetSeconds * 1000).getUTCFullYear(), month - 1, day) - offsetSeconds * 1000;
+  return Math.round((today - target) / DAY_MS);
+}
+
 // スライダーの左端の時刻。今日は今から 24 時間前まで、過去の日はその日の 0 時から
 export function windowStart(daysBack: number, now: number, offsetSeconds: number | null): number {
   return daysBack === 0 ? now - DAY_MS : dayStart(daysBack, now, offsetSeconds);

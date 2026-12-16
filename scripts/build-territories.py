@@ -15,7 +15,8 @@
 territories.json の中身:
   unitsPerDegree  頂点の整数は、度にこの数を掛けて丸めたもの
   entities[i]     name (元の英語名)、ja (日本語名。分からなければ null)、wikidata、wikipedia (英語版の記事名)、
-                  jaWikipedia (日本語版の記事名。なければ null)、relation (国どうしの関係なら true)
+                  jaWikipedia (日本語版の記事名。なければ null)、relation (国どうしの関係なら true)、
+                  composite (複数の国をまとめた全体なら true。元の名前が括弧つきの国。形は構成する国の合計)
   records[i]      e (entities の番号)、from / to (その形だった最初と最後の年。紀元前は負)、area (km²)、
                   parts (多角形ごとの、輪ごとの頂点の数。輪の 1 つ目が外周で、残りは穴)、
                   components / memberOf (あれば。entities の番号の並び。
@@ -114,6 +115,8 @@ def build_entities(features: list[dict]) -> tuple[list[dict], dict[str, int]]:
         }
         if is_relation(properties):
             entity['relation'] = True
+        elif name.startswith('('):
+            entity['composite'] = True
         entities.append(entity)
     return entities, {name: index for index, name in enumerate(order)}
 
@@ -131,10 +134,11 @@ def apply_names(entities: list[dict], labels: dict[str, dict], overrides: dict[s
     国どうしの関係は、ID が当事国の片方を指しているので使わない。
     ラベルが地図の名前に向かないもの (「〜の歴史」など) は、手で決めた名前で上書きする。
     """
-    users = Counter(e['wikidata'] for e in entities if e['wikidata'] and not e.get('relation'))
+    # まとめた全体 (composite) は、構成する国と同じ ID を指すことが多いので、分けて数える
+    users = Counter((bool(e.get('composite')), e['wikidata']) for e in entities if e['wikidata'] and not e.get('relation'))
     for entity in entities:
         label = labels.get(entity['wikidata'] or '', {})
-        if not entity.get('relation') and users[entity['wikidata']] == 1:
+        if not entity.get('relation') and users[(bool(entity.get('composite')), entity['wikidata'])] == 1:
             entity['ja'] = strip_qualifier(label.get('ja') or '') or None
             entity['jaWikipedia'] = label.get('jaWikipedia') or None
         if entity['name'] in overrides:
@@ -279,7 +283,7 @@ def main() -> None:
         with gzip.GzipFile(filename='', mode='wb', fileobj=raw, compresslevel=9, mtime=0) as packed:
             packed.write(points)
 
-    polities = [e for e in entities if not e.get('relation')]
+    polities = [e for e in entities if not e.get('relation') and not e.get('composite')]
     named = sum(1 for e in polities if e['ja'])
     print(f'entities {len(entities)} (国 {len(polities)}、うち日本語名あり {named})')
     print(f'records {len(records)}, points {len(points) // 4}')

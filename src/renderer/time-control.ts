@@ -1,14 +1,15 @@
-// 過去の時刻を見るスライダー。動かしている間は太陽と時計だけを追従させ、止めたらデータを取りに行く。
+// 太陽の位置を決める、時刻と季節の操作。年のスライダー (year-control.ts) とは別で、年を動かしても太陽は動かない。
 // 太陽と時計は選んだ時刻へ一瞬で切り替えず、なめらかに追いつかせる。
 // スライダーの下には、範囲の中の日の出 (▲) と日の入り (▼) の位置に印を置く。
-// 日付を押すと、3 日前までの日を選ぶメニューが開く。今日はスライダーが今から 24 時間前まで、
-// 過去の日はその日の 0 時から 24 時までを動かす
+// 日付を押すと、今日と、季節の日 (春分、夏至、秋分、冬至) を選ぶメニューが開く。今日はスライダーが今から 24 時間前まで、
+// 季節の日はその日の 0 時から 24 時までを動かす
 import { sunEvents, type SunEvent } from './astro';
 import { el } from './dom';
 import type { LonLat } from './math';
 import {
   dayStart,
-  MAX_DAYS_BACK,
+  daysBackTo,
+  SEASON_DAYS,
   offsetLabel,
   sliderValueForDay,
   smoothTowards,
@@ -27,7 +28,6 @@ const SUN_MARKS: Record<SunEvent['kind'], { points: string; label: string }> = {
 };
 const FOLLOW_SECONDS = 0.7; // 選んだ時刻へ追いつく速さ。24 時間動かすと、1 秒で約 8 割、2 秒でほぼ着く
 const ARRIVED_MINUTES = 0.25; // ここまで近づいたら、選んだ時刻にそろえて止める
-const DAY_NOTES = ['今日', '昨日', '2日前', '3日前'];
 const MENU_GAP = 6; // 日付とメニューの間 (px)
 const EDGE = 8; // 画面の端との間 (px)
 
@@ -38,7 +38,7 @@ export function initTimeControl(
   const slider = el<HTMLInputElement>('time-slider');
   const dateButton = el('clock-date');
   const dateMenu = el('date-menu');
-  let daysBack = 0; // 選んでいる日。0 は今日
+  let daysBack = 0; // 選んでいる日が、今日から何日前か。0 は今日。季節の日がこれから来るときは負
   let timer = 0;
   let view: Date | null = null;
   let committed: Date | null = null;
@@ -90,7 +90,7 @@ export function initTimeControl(
     // 画面には出さず、読み上げに使う
     slider.setAttribute(
       'aria-valuetext',
-      view && daysBack > 0 ? `${dayLabel(daysBack)} ${clockLabel(view)}` : offsetLabel(Math.round(minutesBefore)),
+      view && daysBack !== 0 ? `${dayLabel(daysBack)} ${clockLabel(view)}` : offsetLabel(Math.round(minutesBefore)),
     );
     slider.style.setProperty('--fill', `${(Number(slider.value) / Number(slider.max)) * 100}%`);
     if (frame === 0) {
@@ -178,21 +178,28 @@ export function initTimeControl(
     selectDay(0, windowMax(0));
   }
 
-  const dayButtons = DAY_NOTES.slice(0, MAX_DAYS_BACK + 1).map((note, days) => {
+  // メニューの項目が、今日から何日前か
+  const choices = [{ note: '今日', days: () => 0 }, ...SEASON_DAYS.map(({ note, month, day }) => ({
+    note,
+    days: () => daysBackTo(month, day, Date.now(), sunOffsetSeconds),
+  }))];
+  const dayButtons = choices.map(({ note, days: daysOf }) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'date-item';
     button.setAttribute('role', 'menuitemradio');
     button.addEventListener('click', () => {
       setMenuOpen(false);
+      const days = daysOf();
       if (days !== daysBack) selectDay(days);
     });
     dateMenu.append(button);
-    return { button, note };
+    return { button, note, daysOf };
   });
 
   function renderMenu(): void {
-    dayButtons.forEach(({ button, note }, days) => {
+    dayButtons.forEach(({ button, note, daysOf }) => {
+      const days = daysOf();
       button.innerHTML = `<span>${dayLabel(days)}</span><span class="date-note">${note}</span>`;
       button.setAttribute('aria-checked', String(days === daysBack));
     });

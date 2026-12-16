@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('weatherApi', {
   listTours: () => ipcRenderer.invoke('tours:list'),
   saveTour: (tour: unknown) => ipcRenderer.invoke('tours:save', tour),
   deleteTour: (id: string) => ipcRenderer.invoke('tours:delete', id),
+  loadHistory: () => ipcRenderer.invoke('history:load'),
   getTexture: (name: string) => ipcRenderer.invoke('texture:get', name),
   getEarthTile: (layer: string, col: number, row: number) => ipcRenderer.invoke('earth-tile:get', layer, col, row),
   getTerrainSlope: (col: number, row: number) => ipcRenderer.invoke('terrain-slope:get', col, row),

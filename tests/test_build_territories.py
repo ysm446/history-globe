@@ -67,10 +67,12 @@ class BuildTest(unittest.TestCase):
             feature('Y', 0, 1, SQUARE, wikidata='Q6'),
             feature('(Y league)', 0, 1, SQUARE, kind='RELATION', wikidata='Q6'),
             feature('Z', 0, 1, SQUARE, wikidata='Q7'),
+            feature('(Z)', 0, 1, SQUARE, wikidata='Q7'),
         ])
         labels = {'Q5': {'ja': 'エックス'}, 'Q6': {'ja': 'ワイ (古代)', 'jaWikipedia': 'ワイ'}, 'Q7': {'ja': 'ゼットの歴史'}}
         build.apply_names(entities, labels, {'Z': 'ゼット'})
-        self.assertEqual([e['ja'] for e in entities], [None, None, 'ワイ', None, 'ゼット'])
+        self.assertEqual([e['ja'] for e in entities], [None, None, 'ワイ', None, 'ゼット', 'ゼットの歴史'])
+        self.assertTrue(entities[5]['composite'])
         self.assertEqual(entities[2]['jaWikipedia'], 'ワイ')
 
 
