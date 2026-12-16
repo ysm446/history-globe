@@ -1531,7 +1531,7 @@ body.hide-tour-panel #tour-panel {
 #tour-caption {
   position: fixed;
   left: 50%;
-  bottom: 112px; /* 年のスライダーの上 */
+  bottom: 140px; /* 年のスライダーと、その上の読み込みの知らせの上 */
   max-width: min(760px, 80vw);
   padding: 10px 20px;
   color: var(--text);
@@ -2431,12 +2431,14 @@ label[data-help] {
 }
 
 #year-play[aria-pressed='true'],
+#history-events[aria-pressed='true'],
 #territory-map[aria-pressed='true'] {
   color: var(--text);
   font-weight: 600;
   background: rgba(178, 178, 178, 0.26);
 }
 
+#history-events:disabled,
 #territory-map:disabled {
   opacity: 0.4;
 }
@@ -2493,5 +2495,49 @@ label[data-help] {
 }
 
 .territory-label.far {
+  display: none;
+}
+
+/* その年のあたりの出来事 (戦い)。印が出来事の場所に来る (event-labels.ts の MARK_X と合わせる) */
+.event-label {
+  position: fixed;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 0;
+  color: #ffe2b0;
+  font-size: 11px;
+  line-height: 15px;
+  white-space: nowrap;
+  text-shadow: 0 0 3px #000, 0 0 6px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+  user-select: none;
+  transition: opacity 200ms, visibility 200ms;
+}
+
+.event-mark {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 0 2px;
+  background: #ff8a4c;
+  border: 1px solid rgba(0, 0, 0, 0.7);
+  box-shadow: 0 0 5px rgba(255, 138, 76, 0.9);
+  transform: rotate(45deg);
+}
+
+.event-year {
+  color: rgba(255, 226, 176, 0.6);
+  font-size: 10px;
+}
+
+.event-label.off {
+  visibility: hidden;
+  opacity: 0;
+}
+
+.event-label.far {
   display: none;
 }

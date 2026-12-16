@@ -27,12 +27,16 @@ import { InfoCard, type InfoTarget } from './info-card';
 import { TerrainLabels } from './terrain-labels';
 import { TourCaption } from './tour-caption';
 import { TourPlayer, type TourScene } from './tour';
+import { TimedHighlights } from './timed-highlights';
+import { EventLabels } from './event-labels';
+import { eventWindow, HistoryEvents } from './history-events';
+import type { HistoryControl, HistorySetting, HistoryState } from './year-control';
 import { bearingDegrees, easeInOut, separationDegrees, wrapDegrees, type LonLat } from './math';
 import { initPopulationLegend } from './population';
 import { Territories } from './territory-data';
 import { TerritoryLabels } from './territory-labels';
 import { TerritoryLayer, type TerritoryView } from './territory-layer';
-import { cityLightsAt } from './year-scale';
+import { cityLightsAt, LAST_YEAR } from './year-scale';
 import {
   frameRegionView,
   addRegionDrag,
@@ -315,12 +319,31 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
   scene.add(coastlines.group, borders.group);
   // ツアーのハイライト (川をなぞる線、山脈などの範囲)。今は検証用フックからだけ使う
   const highlights = new Highlights(el('highlight-labels'));
+  // years を付けたハイライト。年がその間にある間だけ出す。現代は最後の年として扱う
+  const timedHighlights = new TimedHighlights(highlights, LAST_YEAR);
+  function clearAllHighlights(): void {
+    highlights.clear();
+    timedHighlights.clear();
+  }
+  // 年のスライダー (year-control.ts)。画面を組み立てたあとで main.ts から渡される
+  let historyControl: HistoryControl | null = null;
+  let historyBeforeTour: HistoryState | null = null;
+  function setTourHistory(setting: HistorySetting | null): void {
+    if (!historyControl) return;
+    if (setting === null) {
+      if (historyBeforeTour) historyControl.apply(historyBeforeTour);
+      historyBeforeTour = null;
+      return;
+    }
+    historyBeforeTour ??= historyControl.state();
+    historyControl.apply(setting);
+  }
   const tourCaption = new TourCaption(el('tour-caption'));
 
   // 示しているハイライトが画面に収まるよう、カメラを寄せる・引く (地域ビューの間だけ)。方角と傾きは省くと今のまま。
   // orbit を渡すと、着いてから中心のまわりを回る (旋回の段)
   function frameHighlights(options: { heading?: number; tilt?: number; seconds?: number; orbit?: number } = {}): RegionView | null {
-    const points = highlights.framePoints();
+    const points = [...highlights.framePoints(), ...timedHighlights.framePoints()];
     if (points.length === 0 || solar.active) return null;
     if (!regionView) {
       beginRegion();
@@ -345,20 +368,22 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
 
   const tour = new TourPlayer(tourCaption, {
     async showHighlights(specs) {
-      highlights.clear();
+      clearAllHighlights();
       // データの読み込みを待つ間に消されたら (ツアーを終えた、別の場面へ進んだ)、残りは足さない
       const batch = highlights.clearCount;
       for (const spec of specs) {
         if (highlights.clearCount !== batch) return;
-        await highlights.show(spec, true);
+        if (spec.years) timedHighlights.add(spec);
+        else await highlights.show(spec, true);
       }
     },
-    clearHighlights: () => highlights.clear(),
+    clearHighlights: clearAllHighlights,
     frame: (cameraOptions) => {
       const view = frameHighlights(cameraOptions);
       return view ? { lon: view.lon } : null;
     },
     setTime: setTourTime,
+    setHistory: setTourHistory,
     stopMotion: () => {
       orbitAfterFlight = 0;
       stopCruise();
@@ -513,6 +538,13 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
   // 年のスライダーで見ている年の領土。null は現代で、領土を出さず、今の国境線と都市名、国名を出す
   const territoryLabels = new TerritoryLabels(el('territory-labels'), EARTH_SURFACE_RADIUS);
   let historyYear: number | null = null;
+  // その年のあたりの出来事 (戦い)。データは領土と一緒に読み込む
+  const eventLabels = new EventLabels(el('event-labels'), EARTH_SURFACE_RADIUS);
+  let historyEvents: HistoryEvents | null = null;
+  let eventsEnabled = true;
+  let eventsStale = false;
+  let eventsAt = 0; // 出来事を最後に置き直した時刻 (ms)
+  const EVENT_LIMIT = 40; // 一度に用意する出来事の数 (記事の多い順)
   let territoryMap = false; // 勢力図の表示 (色面を不透明にし、雲を出さない)
   let territoryLayer: TerritoryLayer | null = null;
   let territoryLoading: Promise<void> | null = null;
@@ -561,12 +593,21 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
         territoryLabels.setNames(territoryLayer.names(view));
       }
     }
+    // 出来事も、年送りの再生の間は間を置いて置き直す
+    const now = performance.now();
+    if (eventsStale && historyEvents && now - eventsAt >= TERRITORY_NAMES_INTERVAL_MS) {
+      eventsStale = false;
+      eventsAt = now;
+      eventLabels.setEvents(historyYear !== null && eventsEnabled ? historyEvents.near(historyYear, EVENT_LIMIT) : []);
+    }
     earth.updateTerritory(dt);
   }
 
   // 領土のデータは、初めて過去の年を見るときに読み込む
   async function loadTerritories(): Promise<void> {
-    const { document: source, points } = await window.weatherApi.loadHistory();
+    const { document: source, points, events } = await window.weatherApi.loadHistory();
+    historyEvents = new HistoryEvents(events);
+    eventsStale = true;
     const data = new Territories(source, new Int16Array(points.slice().buffer));
     territoryLayer = new TerritoryLayer(data, renderer);
     showHistoryYear();
@@ -574,6 +615,8 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
 
   function setHistoryYear(year: number | null): void {
     historyYear = year;
+    timedHighlights.setYear(year ?? LAST_YEAR);
+    eventsStale = true;
     if (year !== null && !territoryLoading) {
       territoryLoading = loadTerritories().catch((err) => {
         console.error('territory data load failed', err);
@@ -1604,6 +1647,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     cityLabels.setVisible(cityLabelsEnabled && modern && !demoMotion && !solar.active);
     countryLabels.setVisible(countryLabelsEnabled && modern && !demoMotion && !solar.active);
     territoryLabels.setVisible(!modern && !demoMotion && !solar.active);
+    eventLabels.setVisible(!modern && eventsEnabled && !demoMotion && !solar.active);
     terrainLabels.setVisible(terrainLabelsEnabled && !demoMotion && !solar.active);
   }
 
@@ -1844,7 +1888,8 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     const cityBoxes = cityLabels.shownBoxes();
     countryLabels.update(toScreen, [...markerBox, ...highlightBoxes, ...cityBoxes], apparentAltitude(), highlights.activeCountries());
     territoryLabels.update(toScreen, [...markerBox, ...highlightBoxes], apparentAltitude());
-    terrainLabels.update(toScreen, [...markerBox, ...highlightBoxes, ...cityBoxes, ...countryLabels.shownBoxes(), ...territoryLabels.shownBoxes()], apparentAltitude(), camera);
+    eventLabels.update(toScreen, [...markerBox, ...highlightBoxes, ...territoryLabels.shownBoxes()], apparentAltitude());
+    terrainLabels.update(toScreen, [...markerBox, ...highlightBoxes, ...cityBoxes, ...countryLabels.shownBoxes(), ...territoryLabels.shownBoxes(), ...eventLabels.shownBoxes()], apparentAltitude(), camera);
     const hovered = hoverPointer.inside && !hoverPointer.pressed ? terrainLabels.pickAt(hoverPointer.x, hoverPointer.y) : null;
     const infoTarget = hoverTarget(hovered);
     infoCard.update(infoTarget, performance.now());
@@ -2174,6 +2219,8 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
         // 中心で見た太陽の高さ (度)。正なら昼
         sunElevation: Math.round((90 - separationDegrees(center, sun)) * 10) / 10,
         tour: tour.position,
+        // 年のスライダー。year が null なら現代 (領土を出していない)
+        history: historyControl?.state() ?? null,
         flying: regionFlight !== null || flight !== null,
       };
     },
@@ -2193,14 +2240,50 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
       orbitAfterFlight = THREE.MathUtils.clamp(options.orbit ?? 0, -ORBIT_LEVELS, ORBIT_LEVELS);
       return to;
     },
-    highlight: (spec: HighlightSpec, append: boolean) => highlights.show(spec, append),
-    clearHighlights: () => highlights.clear(),
+    // years を付けたものは覚えておき、年がその間にある間だけ出す
+    async highlight(spec: HighlightSpec, append: boolean): Promise<unknown> {
+      if (!spec.years) {
+        const info = await highlights.show(spec, append);
+        if (info && !append) timedHighlights.clear();
+        return info;
+      }
+      if (!append) clearAllHighlights();
+      const shown = timedHighlights.add(spec);
+      return { kind: spec.type, years: spec.years, shown, note: shown ? '今の年が範囲にあるので出しました' : '年がこの範囲に入ると出ます' };
+    },
+    clearHighlights: clearAllHighlights,
     frameHighlights,
     caption: (text: string, seconds?: number) => tourCaption.show(text, seconds),
     clearCaption: () => tourCaption.clear(),
     playTour: (scenes: TourScene[], title?: string) => tour.start(scenes, { title }),
     stopTour: () => tour.stop(),
     setTourTime,
+    // 年と領土の見せ方。ツアーの外で変えるので、ツアーを終えても戻さない
+    setHistory(setting: HistorySetting): HistoryState | null {
+      historyControl?.apply(setting);
+      return historyControl?.state() ?? null;
+    },
+    // year (省くと今の年) の前後にあった出来事 (記事の多い順)。データを読み込む前は null
+    events(year: number | undefined, limit: number): { year: number; windowYears: number; events: { name: string; year: number; lat: number; lon: number }[] } | null {
+      const at = year ?? historyYear;
+      if (at === null || !historyEvents) return null;
+      return {
+        year: at,
+        windowYears: eventWindow(at),
+        events: historyEvents.near(at, limit).map((event) => ({ name: event.name, year: event.year, lat: event.lat, lon: event.lon })),
+      };
+    },
+    // 今の年に出している国の一覧 (広い順)。現代、または読み込み中は null
+    territories(limit: number): { year: number; territories: { name: string; lat: number; lon: number; areaKm2: number }[] } | null {
+      if (historyYear === null || !territoryLayer) return null;
+      return {
+        year: historyYear,
+        territories: territoryLayer
+          .names(territoryNamesView)
+          .slice(0, limit)
+          .map((entry) => ({ name: entry.name, lat: Math.round(entry.lat * 10) / 10, lon: Math.round(entry.lon * 10) / 10, areaKm2: Math.round(entry.area) })),
+      };
+    },
     setMapLines(visible: boolean): void {
       showMapLines = visible;
     },
@@ -2222,6 +2305,14 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
       cameraBookmarks = { ...marks };
     },
     setHistoryYear,
+    setHistoryEvents(on: boolean): void {
+      eventsEnabled = on;
+      eventsStale = true;
+      syncCityLabels();
+    },
+    bindHistoryControl(control: HistoryControl): void {
+      historyControl = control;
+    },
     setTerritoryMap(on: boolean): void {
       territoryMap = on;
     },

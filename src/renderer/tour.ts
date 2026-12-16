@@ -3,6 +3,7 @@
 import type { HighlightSpec } from './highlights';
 import type { TourCaption } from './tour-caption';
 import { localHourToDate } from './tour-time';
+import type { HistorySetting } from './year-control';
 
 export interface TourCamera {
   heading?: number; // 方角 (省くと今のまま)
@@ -21,6 +22,7 @@ export interface TourScene {
   caption?: string;
   camera?: TourCamera;
   time?: TourTime;
+  history?: HistorySetting; // 年と領土の見せ方。省くと前の場面のまま
 }
 
 export interface TourHost {
@@ -29,6 +31,7 @@ export interface TourHost {
   frame(camera: TourCamera): { lon: number } | null; // 映す場所の中心の経度を返す
   stopMotion(): void; // 旋回を止める
   setTime(at: Date | null): void; // null で元の時刻 (今、またはスライダーの時刻) に戻す
+  setHistory(history: HistorySetting | null): void; // null でツアーを始める前の年と見せ方に戻す
 }
 
 const ADVANCE_INTERVAL_MS = 600;
@@ -108,6 +111,7 @@ export class TourPlayer {
     this.host.stopMotion();
     this.host.clearHighlights();
     this.host.setTime(null);
+    this.host.setHistory(null);
     this.caption.setFooter(null);
     this.caption.clear();
     if (wasActive) this.notify();
@@ -139,6 +143,7 @@ export class TourPlayer {
     try {
       await this.host.showHighlights(scene.highlights);
       if (run !== this.run) return;
+      if (scene.history) this.host.setHistory(scene.history);
       const view = this.host.frame(scene.camera ?? {});
       if (scene.time?.iso) this.host.setTime(new Date(scene.time.iso));
       else if (scene.time?.hour !== undefined && view) this.host.setTime(localHourToDate(scene.time.hour, view.lon));

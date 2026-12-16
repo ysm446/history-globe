@@ -72,6 +72,31 @@ const style = {
   dashed: z.boolean().optional().describe('破線にする (推定のルートや別の説など)'),
   arrows: z.boolean().optional().describe('進む向きの矢印 (座標の線は既定で付く。川は流れる光で向きを示すので付かない)'),
   countries: z.boolean().optional().describe('通る国・重なる国の名前と国旗を出すか (既定は出す。歴史の話では false)'),
+  years: z
+    .tuple([z.number().int(), z.number().int()])
+    .optional()
+    .describe('出す年の範囲 [始まり, 終わり] (紀元前は負)。年がその間にある間だけ出る。年を進める場面 (history の to) と組み合わせると、進軍の矢印が年に合わせて順に現れる。出したあと残したいときは、終わりを場面の最後の年にする'),
+};
+const YEAR_MIN = -3400;
+const YEAR_MAX = 2024;
+// 年と領土の見せ方 (ツアーの場面と set_history で同じ形)
+const history = {
+  year: z
+    .number()
+    .int()
+    .min(YEAR_MIN)
+    .max(YEAR_MAX)
+    .nullable()
+    .optional()
+    .describe(`見せる年 (${YEAR_MIN}〜${YEAR_MAX}。紀元前 500 年は -500)。その年の国の領土と名前が出て、今の国境線と都市名は隠れる。null か ${YEAR_MAX} で現代に戻す。省くと今のまま`),
+  to: z.number().int().min(YEAR_MIN).max(YEAR_MAX).optional().describe('year (省くと今の年) からこの年まで、年を自動で進めて領土の移り変わりを見せる'),
+  seconds: z.number().min(1).max(120).optional().describe('to まで進めるのにかける秒数 (既定 8)'),
+  map: z.boolean().optional().describe('勢力図。true で領土を不透明な色面にし、雲を隠す。false で地形の上に半透明で重ねる'),
+  grouping: z
+    .enum(['auto', 'merged', 'split'])
+    .optional()
+    .describe('帝国などの見せ方。merged は全体を 1 色、split は構成する国ごと、auto は引いているとまとめ、寄ると分ける'),
+  events: z.boolean().optional().describe('その年のあたりにあった戦いの印と名前を出すか (既定は出す)。矢印や字幕を主役にしたい場面では false'),
 };
 const latLon = z.tuple([z.number().min(-90).max(90), z.number().min(-180).max(180)]);
 const highlightSpec = z.discriminatedUnion('type', [
@@ -119,7 +144,7 @@ function createServer(): McpServer {
   const server = new McpServer({ name: 'history-globe', version: '0.1.0' });
   server.registerTool(
     'get_view',
-    { description: '今の視点 (地球、地域、太陽系)、表示モード、カメラの中心と高さ、表示中の時刻、中心での太陽の高さ、ツアーの進み具合を返す。', inputSchema: {} },
+    { description: '今の視点 (地球、地域、太陽系)、表示モード、カメラの中心と高さ、表示中の時刻、中心での太陽の高さ、ツアーの進み具合、年のスライダーの状態 (history。year が null なら現代) を返す。', inputSchema: {} },
     relay('get_view'),
   );
   server.registerTool(
@@ -158,7 +183,7 @@ function createServer(): McpServer {
     'play_tour',
     {
       description:
-        'ツアーを始める。場面ごとにハイライト、字幕、カメラ、時刻を指定する。見る人が字幕をクリックすると次の場面へ進み、最後で最初に戻る (Esc で終わる)。再生中のツアーは画面のツアーのパネルで保存でき、保存したツアーはいつでもパネルから再生できる。',
+        'ツアーを始める。場面ごとにハイライト、字幕、カメラ、時刻、年 (history) を指定する。ツアーを終えると、年は始める前に戻る。見る人が字幕をクリックすると次の場面へ進み、最後で最初に戻る (Esc で終わる)。再生中のツアーは画面のツアーのパネルで保存でき、保存したツアーはいつでもパネルから再生できる。',
       inputSchema: {
         title: z.string().max(80).optional().describe('ツアーの名前 (「世界の長い川」など)。パネルの一覧に出る'),
         save: z.boolean().optional().describe('true で始めると同時に保存する (見る人が保存を頼んだとき)。省くと保存しない'),
@@ -174,6 +199,7 @@ function createServer(): McpServer {
                   iso: z.string().optional().describe('日時 (ISO 8601)'),
                 })
                 .optional(),
+              history: z.object(history).optional().describe('年と領土の見せ方。省くと前の場面のまま'),
             }),
           )
           .min(1),
@@ -189,6 +215,36 @@ function createServer(): McpServer {
       inputSchema: { hour: z.number().min(0).max(24).optional(), iso: z.string().optional() },
     },
     relay('set_time'),
+  );
+  server.registerTool(
+    'set_history',
+    {
+      description:
+        '年のスライダーを動かし、その年の国の領土を見せる (紀元前 3400 年〜現代)。to を渡すと、その年まで自動で進める。結果に、変えたあとの年と見せ方を返す。',
+      inputSchema: history,
+    },
+    relay('set_history'),
+  );
+  server.registerTool(
+    'list_territories',
+    {
+      description:
+        '今の年に出している国の名前、名前を置いている位置 (緯度と経度)、広さを、広い順に返す。矢印やカメラの行き先を決めるのに使う。先に set_history で年を指定しておく。',
+      inputSchema: { limit: z.number().int().min(1).max(300).optional().describe('返す数 (既定 60)') },
+    },
+    relay('list_territories'),
+  );
+  server.registerTool(
+    'list_events',
+    {
+      description:
+        'year (省くと今の年) のあたりにあった戦いの名前、年、場所 (緯度と経度) を、よく知られている順に返す。前後何年までを含めるかは時代で変わり、結果の windowYears に入る。ツアーの場面や矢印を考えるのに使う。',
+      inputSchema: {
+        year: z.number().int().min(YEAR_MIN).max(YEAR_MAX).optional(),
+        limit: z.number().int().min(1).max(100).optional().describe('返す数 (既定 30)'),
+      },
+    },
+    relay('list_events'),
   );
   server.registerTool(
     'set_mode',

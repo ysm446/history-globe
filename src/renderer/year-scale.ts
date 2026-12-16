@@ -34,6 +34,16 @@ export function positionOf(year: number): number {
   return 1;
 }
 
+// その年のあたりで、スライダーの端から端までの幅 (1) あたりに進む年の数
+export function yearsPerPosition(year: number): number {
+  for (let i = 1; i < ANCHORS.length; i++) {
+    const [p0, y0] = ANCHORS[i - 1];
+    const [p1, y1] = ANCHORS[i];
+    if (year <= y1 || i === ANCHORS.length - 1) return (y1 - y0) / (p1 - p0);
+  }
+  return 0;
+}
+
 // 年送りの再生で、スライダーの端から端までにかける時間 (秒。速さが 1 倍のとき)。
 // スライダーの上を一定の速さで進むので、古い時代ほど 1 秒に進む年が多い (紀元前は 1 秒に約 130 年、19 世紀以降は約 6 年)
 export const PLAY_SECONDS = 180;
@@ -42,6 +52,12 @@ export const PLAY_SPEEDS: readonly number[] = [1, 2, 4, 0.5];
 // 再生で dt 秒たったあとのスライダーの位置 (0〜1)。右端で止まる
 export function playedPosition(position: number, dt: number, speed: number): number {
   return Math.min(1, position + (dt * speed) / PLAY_SECONDS);
+}
+
+// 年を from から to へ、seconds 秒かけて一定の速さで進めるときの、elapsed 秒たった時点の年 (ツアーの場面で使う)
+export function sweptYear(from: number, to: number, elapsed: number, seconds: number): number {
+  const t = seconds > 0 ? Math.min(1, Math.max(0, elapsed / seconds)) : 1;
+  return Math.round(from + (to - from) * t);
 }
 
 export function yearLabel(year: number): string {

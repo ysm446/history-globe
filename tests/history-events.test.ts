@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { eventWindow, HistoryEvents, minLinksAt, type EventDocument } from '../src/renderer/history-events.ts';
+
+const sample: EventDocument = {
+  events: [
+    [-480, 38.8, 22.5, 83, 'テルモピュライの戦い', 'Q1'],
+    [-480, 38.0, 23.6, 67, 'サラミスの海戦', 'Q2'],
+    [-216, 41.3, 16.1, 68, 'カンナエの戦い', 'Q3'],
+    [1600, 35.4, 136.5, 47, '関ヶ原の戦い', 'Q4'],
+    [1603, 50.0, 10.0, 9, '小さな戦い', 'Q5'],
+    [1615, 34.7, 135.5, 30, '大坂夏の陣', 'Q6'],
+  ],
+};
+
+test('古い時代ほど、前後の広い年の出来事を出す', () => {
+  assert.equal(eventWindow(1900), 1);
+  assert.equal(eventWindow(1600), 2);
+  assert.equal(eventWindow(500), 7);
+  assert.equal(eventWindow(-2000), 36);
+});
+
+test('年の前後の出来事を、記事の多い順に返す', () => {
+  const events = new HistoryEvents(sample);
+  assert.deepEqual(events.near(-480, 10).map((e) => e.name), ['テルモピュライの戦い', 'サラミスの海戦']);
+  assert.deepEqual(events.near(1601, 10).map((e) => e.name), ['関ヶ原の戦い', '小さな戦い']);
+  assert.deepEqual(events.near(1601, 1).map((e) => e.name), ['関ヶ原の戦い']);
+  assert.deepEqual(events.near(1608, 10), []);
+  assert.deepEqual(events.near(1610, 10, 10).map((e) => e.name), ['関ヶ原の戦い', '大坂夏の陣', '小さな戦い']);
+});
+
+test('引いているときは、記事の多い出来事だけ', () => {
+  assert.ok(minLinksAt(2) > minLinksAt(0.8));
+  assert.equal(minLinksAt(0.1), 0);
+});
+
+test('同梱のデータは年の順で、座標と名前がそろっている', () => {
+  const document = JSON.parse(readFileSync(new URL('../assets/history/events.json', import.meta.url), 'utf8')) as EventDocument;
+  assert.ok(document.events.length > 1000);
+  let previous = -Infinity;
+  for (const [year, lat, lon, links, name, id] of document.events) {
+    assert.ok(year >= previous && year >= -3400 && year <= 2100);
+    previous = year;
+    assert.ok(Math.abs(lat) <= 90 && Math.abs(lon) <= 180);
+    assert.ok(links >= 1 && name.length > 0 && /^Q\d+$/.test(id));
+  }
+  const events = new HistoryEvents(document);
+  assert.ok(events.near(1600, 40).some((e) => e.name === '関ヶ原の戦い'));
+});

@@ -4,11 +4,15 @@ import type { TourScene } from './tour';
 import type { ScreenRecorder } from './screen-recorder';
 import type { TourPanel } from './tour-panel';
 import { localHourToDate } from './tour-time';
+import type { HistorySetting, HistoryState } from './year-control';
 
 type Remote = {
   getView(): Record<string, unknown>;
   flyTo(options: { lat: number; lon: number; altitudeKm?: number; heading?: number; tilt?: number; orbit?: number }): unknown;
   highlight(spec: HighlightSpec, append: boolean): Promise<unknown>;
+  setHistory(setting: HistorySetting): HistoryState | null;
+  territories(limit: number): unknown;
+  events(year: number | undefined, limit: number): unknown;
   clearHighlights(): void;
   frameHighlights(options: { heading?: number; tilt?: number; orbit?: number }): unknown;
   caption(text: string, seconds?: number): void;
@@ -92,6 +96,21 @@ export function initMcpBridge(remote: Remote, setMode: (mode: MapMode) => void, 
       remote.setTourTime(target);
       // 太陽は 2.5 秒かけて動くので、行き先の時刻を返す
       return target ? { time: target.toISOString() } : { time: 'live' };
+    },
+    set_history: (a) => {
+      const state = remote.setHistory(a as HistorySetting);
+      if (!state) throw new Error('年の操作をまだ使えません');
+      return state;
+    },
+    list_territories: (a) => {
+      const list = remote.territories(typeof a.limit === 'number' ? a.limit : 60);
+      if (!list) throw new Error('領土を出していません。先に set_history で年を指定してください (読み込み中なら少し待つ)');
+      return list;
+    },
+    list_events: (a) => {
+      const list = remote.events(a.year as number | undefined, typeof a.limit === 'number' ? a.limit : 30);
+      if (!list) throw new Error('年が決まっていないか、データを読み込んでいません。year を渡すか、先に set_history で年を指定してください');
+      return list;
     },
     set_mode: (a) => {
       // 画面のボタンと同じく、太陽系の視点では表示モードを変えない

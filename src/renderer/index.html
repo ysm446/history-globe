@@ -17,6 +17,7 @@
     <div id="city-labels" hidden></div>
     <div id="country-labels" hidden></div>
     <div id="territory-labels" hidden></div>
+    <div id="event-labels" hidden></div>
     <div id="terrain-labels" hidden></div>
     <div id="highlight-labels"></div>
 
@@ -148,6 +149,7 @@
           <button id="year-play" type="button" aria-pressed="false" title="年を自動で進める。現代まで進むと止まる">▶ 再生</button>
           <button id="year-speed" type="button" title="年を進める速さ">×1</button>
           <button id="territory-map" type="button" aria-pressed="false" title="領土を不透明な色面で見せ、雲を隠す">勢力図</button>
+          <button id="history-events" type="button" aria-pressed="true" title="その年のあたりにあった戦いの場所と名前を出す">出来事</button>
         </div>
         <div class="range-row"><input id="year-slider" type="range" aria-label="年" /></div>
         <div id="year-ticks" aria-hidden="true"></div>
@@ -559,6 +561,7 @@
         雲: NOAA GMGSI(衛星の全球合成画像)と NOAA GFS をもとに加工したもので、元データそのものではありません。近づいたときの立体の雲は、高さと細かい形を見た目のために作っています<br />
         星と星座の線: Hipparcos カタログ、d3-celestial<br />
         歴史上の領土: Cliopatria(Seshat Global History Databank、CC BY 4.0)を加工したもの。範囲には諸説あります。日本語の名前は Wikidata とアプリで付けたもの<br />
+        出来事(戦い)の場所と年: Wikidata(CC0)。元のデータの誤りが含まれることがあります<br />
         川、山脈などの範囲、湖、国: Natural Earth(湖の日本語名は Natural Earth に含まれる Wikidata の名前。川の日本語名はアプリで付けたもの)。国旗: flag-icons(MIT)<br />
         川と湖の情報: 長さや面積などの数値は Wikidata(CC0)、説明は日本語版 Wikipedia の記事の冒頭を短くしたもの(CC BY-SA 4.0)<br />
         地表: NASA Blue Marble Next Generation(地球ビュー、陰影なしの設定)、Blue Marble Shaded Relief and Bathymetry(陰影ありの設定)。NASA GIBS の固定の合成画像<br />

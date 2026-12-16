@@ -128,8 +128,10 @@ const DOT_SIZE = 10; // 印の大きさ (style.css の .highlight-dot と合わ�
 // どの種類にも付けられる見た目の指定。
 // label は画面に出す名前 (省くと、範囲と点は日本語名、川は英語名)、color は CSS の色 (#ff9a3c など)、
 // dashed は破線 (推定のルートや別の説など)、arrows は進む向きの矢印 (座標で渡す線は既定で付ける。川には付けない)、
-// countries は通る国・重なる国の名前を出すか (既定は出す。歴史の話などでは false)
+// countries は通る国・重なる国の名前を出すか (既定は出す。歴史の話などでは false)、
+// years は出す年の範囲 ([始まり, 終わり]。紀元前は負)。年のスライダーがその間にある間だけ出す (timed-highlights.ts)
 export interface HighlightStyle {
+  years?: [number, number];
   label?: string;
   color?: string;
   dashed?: boolean;
@@ -808,6 +810,17 @@ export class Highlights {
     this.items.push(built.item);
     this.group.add(built.item.group);
     return built.info;
+  }
+
+  // 1 つを足し、あとでそれだけを消せるようにする (年に連動するハイライト)。見つからなければ null
+  async add(spec: HighlightSpec): Promise<{ info: HighlightInfo; remove(): void } | null> {
+    const generation = this.generation;
+    const built = await this.build(spec);
+    if (!built) return null;
+    if (generation !== this.generation) built.item.leaving = true;
+    this.items.push(built.item);
+    this.group.add(built.item.group);
+    return { info: built.info, remove: () => void (built.item.leaving = true) };
   }
 
   // 示しているもの (消えかけのものは除く) の、カメラに収めたい地点。川と線は沿った点、範囲は重心と縁、点はその位置

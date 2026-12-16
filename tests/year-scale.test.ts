@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cityLightsAt, FIRST_YEAR, LAST_YEAR, positionOf, tickLabel, yearAt, yearLabel } from '../src/renderer/year-scale.ts';
+import { cityLightsAt, FIRST_YEAR, LAST_YEAR, positionOf, sweptYear, tickLabel, yearAt, yearLabel } from '../src/renderer/year-scale.ts';
 
 test('両端はデータの最初と最後の年', () => {
   assert.equal(yearAt(0), FIRST_YEAR);
@@ -47,4 +47,12 @@ test('再生は速さに比例して進み、右端で止まる', async () => {
   assert.ok(Math.abs(playedPosition(0, PLAY_SECONDS / 2, 1) - 0.5) < 1e-9);
   assert.ok(Math.abs(playedPosition(0.2, PLAY_SECONDS / 10, 2) - 0.4) < 1e-9);
   assert.equal(playedPosition(0.99, 60, 4), 1);
+});
+
+test('決めた年まで一定の速さで進め、着いたら止まる', () => {
+  assert.equal(sweptYear(1206, 1279, 0, 20), 1206);
+  assert.equal(sweptYear(1206, 1279, 10, 20), 1243);
+  assert.equal(sweptYear(1206, 1279, 25, 20), 1279);
+  assert.equal(sweptYear(1500, 1400, 5, 10), 1450);
+  assert.equal(sweptYear(1500, 1400, 1, 0), 1400);
 });

@@ -1,7 +1,7 @@
 // 年のスライダー (画面の下の中央)。紀元前から現代までを動かす。右端は現代で、領土を出さない。
 // 太陽の位置 (時刻と季節) はこれとは別で、年を動かしても変わらない
 import { el } from './dom';
-import { FIRST_YEAR, LAST_YEAR, PLAY_SPEEDS, playedPosition, positionOf, TICK_YEARS, tickLabel, yearAt, yearLabel } from './year-scale';
+import { FIRST_YEAR, LAST_YEAR, PLAY_SPEEDS, playedPosition, positionOf, sweptYear, TICK_YEARS, tickLabel, yearAt, yearLabel } from './year-scale';
 
 const STEPS = 2000; // スライダーの刻みの数
 
@@ -12,15 +12,42 @@ const GROUPINGS: ReadonlyArray<{ value: TerritoryGrouping; label: string }> = [
   { value: 'split', label: '帝国: 分ける' },
 ];
 
+// ツアーの場面や MCP から渡す、年と見せ方の指定。省いた項目は今のまま
+export interface HistorySetting {
+  year?: number | null; // 見せる年 (紀元前は負)。null は現代
+  to?: number; // year からこの年まで、年を自動で進める
+  seconds?: number; // to まで進めるのにかける秒数
+  map?: boolean; // 勢力図
+  grouping?: TerritoryGrouping;
+  events?: boolean; // 出来事 (戦い) の印と名前
+}
+
+// 今の年と見せ方
+export interface HistoryState {
+  year: number | null;
+  map: boolean;
+  grouping: TerritoryGrouping;
+  events: boolean;
+}
+
+export interface HistoryControl {
+  state(): HistoryState;
+  apply(setting: HistorySetting): void;
+}
+
+const SWEEP_SECONDS = 8; // to まで進める時間の既定
+
 export function initYearControl(
   onYear: (year: number | null) => void,
   onMap: (on: boolean) => void,
   onGrouping: (grouping: TerritoryGrouping) => void,
+  onEvents: (on: boolean) => void,
 ) {
   const slider = el<HTMLInputElement>('year-slider');
   const label = el('year-label');
   const mapButton = el('territory-map');
   const groupingButton = el('territory-grouping');
+  const eventsButton = el('history-events');
   let grouping = 0;
   let year = LAST_YEAR;
 
@@ -42,6 +69,7 @@ export function initYearControl(
     slider.style.setProperty('--fill', `${(Number(slider.value) / STEPS) * 100}%`);
     mapButton.toggleAttribute('disabled', modern);
     groupingButton.toggleAttribute('disabled', modern);
+    eventsButton.toggleAttribute('disabled', modern);
     onYear(modern ? null : year);
   }
 
@@ -53,7 +81,26 @@ export function initYearControl(
   let position = 1; // 再生の位置 (0〜1)。スライダーの刻みより細かく持つ
   let lastFrame = 0;
 
+  // ツアーの場面などで、決めた年まで一定の速さで進める動き。再生やスライダーの操作で止まる
+  let sweep: { from: number; to: number; elapsed: number; seconds: number; last: number } | null = null;
+
+  function startSweep(to: number, seconds: number): void {
+    const mine = { from: year, to: Math.min(LAST_YEAR, Math.max(FIRST_YEAR, to)), elapsed: 0, seconds, last: performance.now() };
+    sweep = mine;
+    const step = (time: number): void => {
+      if (sweep !== mine) return;
+      mine.elapsed += Math.min(0.1, Math.max(0, (time - mine.last) / 1000));
+      mine.last = time;
+      const next = sweptYear(mine.from, mine.to, mine.elapsed, mine.seconds);
+      if (next !== year) show(next, true);
+      if (mine.elapsed >= mine.seconds) sweep = null;
+      else requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
   function setPlaying(on: boolean): void {
+    sweep = null;
     playing = on;
     playButton.setAttribute('aria-pressed', String(on));
     playButton.textContent = on ? '■ 停止' : '▶ 再生';
@@ -89,6 +136,7 @@ export function initYearControl(
   });
 
   slider.addEventListener('input', () => {
+    sweep = null;
     position = Number(slider.value) / STEPS; // 再生の途中で動かしたら、そこから続ける
     show(yearAt(position), false);
   });
@@ -101,17 +149,34 @@ export function initYearControl(
     setPlaying(false);
     show(year + 1, true);
   });
-  mapButton.addEventListener('click', () => {
-    const on = mapButton.getAttribute('aria-pressed') !== 'true';
+  let map = false;
+  function setMap(on: boolean): void {
+    map = on;
     mapButton.setAttribute('aria-pressed', String(on));
     onMap(on);
+  }
+  function setGrouping(index: number): void {
+    grouping = index;
+    groupingButton.textContent = GROUPINGS[grouping].label;
+    onGrouping(GROUPINGS[grouping].value);
+  }
+  let events = true;
+  function setEvents(on: boolean): void {
+    events = on;
+    eventsButton.setAttribute('aria-pressed', String(on));
+    onEvents(on);
+  }
+  eventsButton.addEventListener('click', () => {
+    setEvents(!events);
+    eventsButton.blur();
+  });
+  mapButton.addEventListener('click', () => {
+    setMap(!map);
     mapButton.blur(); // フォーカスが残ると W/A/S/D などが効かないことがある
   });
   // 押すたびに、自動、まとめる、分ける の順に替わる
   groupingButton.addEventListener('click', () => {
-    grouping = (grouping + 1) % GROUPINGS.length;
-    groupingButton.textContent = GROUPINGS[grouping].label;
-    onGrouping(GROUPINGS[grouping].value);
+    setGrouping((grouping + 1) % GROUPINGS.length);
     groupingButton.blur();
   });
   slider.addEventListener('change', () => slider.blur());
@@ -121,6 +186,24 @@ export function initYearControl(
     setYear(next: number | null): void {
       setPlaying(false);
       show(next ?? LAST_YEAR, true);
+    },
+    state(): HistoryState {
+      return { year: year === LAST_YEAR ? null : year, map, grouping: GROUPINGS[grouping].value, events };
+    },
+    // ツアーの場面や MCP からの指定。画面のボタンとスライダーも同じ状態になる
+    apply(setting: HistorySetting): void {
+      if (setting.year !== undefined) {
+        setPlaying(false);
+        show(setting.year ?? LAST_YEAR, true);
+      }
+      if (setting.map !== undefined && setting.map !== map) setMap(setting.map);
+      if (setting.events !== undefined && setting.events !== events) setEvents(setting.events);
+      const wanted = GROUPINGS.findIndex((entry) => entry.value === setting.grouping);
+      if (wanted >= 0 && wanted !== grouping) setGrouping(wanted);
+      if (setting.to !== undefined) {
+        setPlaying(false);
+        startSweep(setting.to, setting.seconds ?? SWEEP_SECONDS);
+      }
     },
     setVisible(visible: boolean): void {
       el('year-control').hidden = !visible;

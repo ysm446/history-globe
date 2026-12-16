@@ -207,7 +207,7 @@ async function init(): Promise<void> {
   }
 
   // 年のスライダー。null は現代
-  initYearControl(globe.setHistoryYear, globe.setTerritoryMap, globe.setTerritoryGrouping);
+  globe.bindHistoryControl(initYearControl(globe.setHistoryYear, globe.setTerritoryMap, globe.setTerritoryGrouping, globe.setHistoryEvents));
 
   // 過去の時刻。null は今で、太陽と時計が追従する。雲は時刻によらず、選んだセットのまま
   const timeControl = initTimeControl(
