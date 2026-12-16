@@ -39,8 +39,8 @@ const SHADES: ReadonlyArray<readonly [number, number]> = [
 ];
 
 const FLASH_STRENGTH = 0.55; // 持ち主が替わった所の光の強さ (0〜1)
-const GLOW_DEGREES = 1.6; // edge の、縁から内側へ薄れていく幅 (緯度の度)。寄ったときは窓に合わせて狭める
-const GLOW_PER_WINDOW = 0.03; // 寄ったときの幅は、窓の高さのこの割合まで
+const GLOW_DEGREES = 0.7; // edge の、縁から内側へ薄れていく幅 (緯度の度)。寄ったときは窓に合わせて狭める
+const GLOW_PER_WINDOW = 0.013; // 寄ったときの幅は、窓の高さのこの割合まで
 const GLOW_EDGE_ALPHA = 0.92; // edge の縁の濃さ
 const GLOW_INNER_ALPHA = 0.1; // edge の、縁から離れた所の濃さ
 
