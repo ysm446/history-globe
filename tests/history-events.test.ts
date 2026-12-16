@@ -90,3 +90,14 @@ test('開戦した国の領土の行を、広い順に同じ国をまとめて�
   assert.deepEqual(warRecordsAt(records, entities, [0, 1, 2, 3], 1775), [2, 4, 1]);
   assert.deepEqual(warRecordsAt(records, entities, [0, 1, 3], 1775, 2), [2, 4]);
 });
+
+test('交戦した勢力は、側ごとに分かれていれば陣営ごとに並べる', async () => {
+  const { sideFacts } = await import('../src/renderer/history-events.ts');
+  assert.deepEqual(sideFacts({ groups: [['東軍', '徳川家康'], ['西軍']], sides: ['東軍', '西軍'], result: '東軍の勝利' }, '交戦'), [
+    ['陣営 1', '東軍、徳川家康'],
+    ['陣営 2', '西軍'],
+    ['結果', '東軍の勝利'],
+  ]);
+  assert.deepEqual(sideFacts({ sides: ['ロシア帝国', '大日本帝国'] }, '交戦'), [['交戦', 'ロシア帝国、大日本帝国']]);
+  assert.deepEqual(sideFacts(undefined, '交戦'), []);
+});

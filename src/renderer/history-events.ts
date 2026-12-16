@@ -19,7 +19,18 @@ export interface EventInfo {
   desc?: string; // Wikidata の短い説明
   places?: string[]; // 場所
   parts?: string[]; // 属する戦争など
-  sides?: string[]; // 参加した勢力
+  sides?: string[]; // 参加した勢力 (Wikidata。どちらの側かは分からない)
+  groups?: string[][]; // 交戦した勢力を、側ごとに分けたもの (日本語版 Wikipedia の記事の情報欄)
+  result?: string; // 結果
+}
+
+// 札に並べる、交戦した勢力と結果。側ごとに分かれていれば「陣営 1」「陣営 2」…、なければまとめて 1 行
+export function sideFacts(info: EventInfo | undefined, together: string): [string, string][] {
+  const facts: [string, string][] = [];
+  if (info?.groups) info.groups.forEach((group, index) => facts.push([`陣営 ${index + 1}`, group.join('、')]));
+  else if (info?.sides) facts.push([together, info.sides.join('、')]);
+  if (info?.result) facts.push(['結果', info.result]);
+  return facts;
 }
 
 export interface War {

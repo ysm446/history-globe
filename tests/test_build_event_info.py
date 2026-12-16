@@ -34,6 +34,26 @@ class EventInfoTest(unittest.TestCase):
             {"Q1": {"desc": "合戦", "summary": "関ヶ原の戦いは、合戦である。", "wiki": "関ヶ原の戦い"}, "Q3": {"desc": "説明だけ"}},
         )
 
+    def test_battle_box_splits_sides(self):
+        lead = (
+            "{{Battlebox\n|conflict=[[日露戦争]]\n|combatant1={{JPN1889}}\n"
+            "|combatant2={{flagicon|RUS1883}} [[ロシア帝国]]<ref>注</ref>\n|commander1=[[東郷平八郎]]\n"
+            "|result=日本の勝利<br />艦隊の壊滅\n}}"
+        )
+        self.assertEqual(build.battle_box(lead), {"groups": [["日本"], ["ロシア帝国"]], "result": "日本の勝利"})
+
+    def test_battle_box_lists_and_links(self):
+        lead = "{{Battlebox|combatant1={{Plainlist|\n* [[徳川氏|徳川家康]]\n* {{仮リンク|福島軍|en|X}}\n}}|combatant2=[[石田三成]]<br>[[毛利氏]]}}"
+        self.assertEqual(build.battle_box(lead)["groups"], [["徳川家康", "福島軍"], ["石田三成", "毛利氏"]])
+
+    def test_battle_box_gives_up_on_unknown_template(self):
+        lead = "{{Battlebox|combatant1={{なぞの旗}}|combatant2=[[石田三成]]|result=引き分け}}"
+        self.assertEqual(build.battle_box(lead), {"result": "引き分け"})
+
+    def test_battle_box_needs_two_sides(self):
+        self.assertEqual(build.battle_box("{{Battlebox|combatant1=[[徳川家康]]}}"), {})
+        self.assertEqual(build.battle_box("本文だけ"), {})
+
     def test_bundled_info_matches_events(self):
         directory = ROOT / "assets" / "history"
         path = directory / "event-info.json"

@@ -31,7 +31,7 @@ import { TourPlayer, type TourScene } from './tour';
 import { TimedHighlights } from './timed-highlights';
 import { detailWindow } from './territory-detail';
 import { EventLabels } from './event-labels';
-import { eventWindow, HistoryEvents, HistoryWars, warRecordsAt, type EventInfo, type HistoryEvent, type War } from './history-events';
+import { eventWindow, HistoryEvents, HistoryWars, sideFacts, warRecordsAt, type EventInfo, type HistoryEvent, type War } from './history-events';
 import { areaScore, FeedQueue, steppedForward, type FeedItem } from './history-feed';
 import { BattleSound } from './battle-sound';
 import { HistoryFeedView } from './history-feed-view';
@@ -639,16 +639,17 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     };
   }
 
-  // 戦争の札の中身。期間と、参加した国 (領土のデータにある国だけ。どちらの側かは分からない)
+  // 戦争の札の中身。期間と、交戦した勢力 (側ごとに分かれたものがなければ、参加した国。領土のデータにある国だけで、どちらの側かは分からない)
   function warContent(war: War): { facts: [string, string][]; summary?: string } {
     const facts: [string, string][] = [['期間', war.end > war.start ? `${yearLabel(war.start)}〜${yearLabel(war.end)}` : `${yearLabel(war.start)}〜`]];
-    if (territories) {
+    const info = eventInfo[war.id];
+    if (territories && !info?.groups) {
       const data = territories;
       const names = [...new Set(war.entities.filter((entity) => !data.entities[entity].composite).map((entity) => data.entities[entity].ja ?? data.entities[entity].name))];
       const shown = names.slice(0, WAR_NAMES_SHOWN);
       if (shown.length > 0) facts.push(['参加した国', shown.join('、') + (names.length > shown.length ? ` ほか ${names.length - shown.length}` : '')]);
     }
-    const info = eventInfo[war.id];
+    if (info?.groups || info?.result) facts.push(...sideFacts({ groups: info.groups, result: info.result }, ''));
     if (info?.places) facts.push(['場所', info.places.slice(0, EVENT_NAMES_SHOWN).join('、')]);
     if (info?.parts) facts.push(['属する戦い', info.parts.slice(0, EVENT_NAMES_SHOWN).join('、')]);
     return { facts, summary: info?.summary ?? info?.desc };
@@ -664,7 +665,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     const info = eventInfo[event.id];
     if (info?.places) facts.push(['場所', info.places.slice(0, EVENT_NAMES_SHOWN).join('、')]);
     if (info?.parts) facts.push(['戦争', info.parts.slice(0, EVENT_NAMES_SHOWN).join('、')]);
-    if (info?.sides) facts.push(['交戦', info.sides.join('、')]);
+    facts.push(...sideFacts(info, '交戦'));
     return { kind: 'event', key, name: event.name, box, content: { facts, summary: info?.summary ?? info?.desc } };
   }
 
