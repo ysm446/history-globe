@@ -68,3 +68,12 @@ test('同じ矢印は出したままにし、要らなくなったものだけ�
   assert.equal(arrows.count, 0);
   assert.equal(removed.length, added.length - 1); // 忘れた 1 本は、すでに消されているので消し直さない
 });
+
+test('矢印の伸びる時間は、年送りが速いほど短い', async () => {
+  const { revealSeconds } = await import('../src/renderer/invasion-arrows.ts');
+  assert.equal(revealSeconds(0, 2), 2);
+  assert.equal(revealSeconds(2, 2), 0.5);
+  assert.ok(revealSeconds(4, 2) < revealSeconds(2, 2));
+  assert.equal(revealSeconds(1000, 2), 0.25);
+  assert.equal(revealSeconds(0.1, 2), 2);
+});

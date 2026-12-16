@@ -29,7 +29,7 @@ import { TerrainLabels } from './terrain-labels';
 import { TourCaption } from './tour-caption';
 import { TourPlayer, type TourScene } from './tour';
 import { TimedHighlights } from './timed-highlights';
-import { InvasionArrows, invasionArrows, invasionFact, type InvasionData } from './invasion-arrows';
+import { InvasionArrows, invasionArrows, invasionFact, revealSeconds, type InvasionData } from './invasion-arrows';
 import { detailWindow } from './territory-detail';
 import { EventLabels } from './event-labels';
 import { eventWindow, HistoryEvents, HistoryWars, minLinksAt, sideFacts, warRecordsAt, type EventInfo, type HistoryEvent, type War } from './history-events';
@@ -559,6 +559,10 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
   let invasions: InvasionData = {};
   let invasionEvents: HistoryEvent[] = [];
   let invasionKey = '';
+  // 年の進む速さ (1 秒あたりの年。止まっているときは 0)。矢印の伸びる速さを、年送りの速さに合わせるのに使う
+  let yearRate = 0;
+  let yearChangedAt = 0;
+  const YEAR_RATE_GAP_MS = 1500; // 年がこれより長く変わらなければ、止まっているとみなす
   const EVENT_NAMES_SHOWN = 3; // 戦いと戦争の札に並べる、場所と属する戦争の数
   const WAR_NAMES_SHOWN = 8; // 戦争の札に並べる、参加した国の数
   const EVENT_LIMIT = 40; // 一度に用意する出来事の数 (記事の多い順)
@@ -811,7 +815,10 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     if (key !== invasionKey) {
       if (!invasionKey.startsWith(`${highlights.clearCount}:`)) invasionArrowsShown.forget();
       invasionKey = key;
-      invasionArrowsShown.set(solar.active ? [] : invasionArrows(invasionEvents, invasions, minLinks));
+      const moving = performance.now() - yearChangedAt < YEAR_RATE_GAP_MS ? yearRate : 0;
+      // 戦いは、起きた年から eventWindow 年後まで出ている
+      const reveal = revealSeconds(moving, historyYear === null ? 1 : eventWindow(historyYear) + 1);
+      invasionArrowsShown.set(solar.active ? [] : invasionArrows(invasionEvents, invasions, minLinks), reveal);
     }
     earth.updateTerritory(dt);
   }
@@ -835,6 +842,14 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
   function setHistoryYear(year: number | null): void {
     const previous = historyYear;
     historyYear = year;
+    const changedAt = performance.now();
+    const elapsed = (changedAt - yearChangedAt) / 1000;
+    // 続けて先へ進んでいるときだけ、速さを測る (前の値と半分ずつ混ぜて、ばらつきを抑える)
+    if (previous !== null && year !== null && year > previous && elapsed > 0 && elapsed * 1000 < YEAR_RATE_GAP_MS) {
+      const rate = (year - previous) / elapsed;
+      yearRate = yearRate > 0 ? (yearRate + rate) / 2 : rate;
+    } else yearRate = 0;
+    yearChangedAt = changedAt;
     // 年が少し先へ進んだときだけ、起きた出来事を知らせ、持ち主が替わった所を光らせる
     yearFlash = steppedForward(previous, year);
     if (yearFlash && eventsEnabled) queueHappenings(previous!, year!);

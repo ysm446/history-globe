@@ -45,8 +45,9 @@ export function yearsPerPosition(year: number): number {
 }
 
 // 年送りの再生で、スライダーの端から端までにかける時間 (秒。速さが 1 倍のとき)。
-// スライダーの上を一定の速さで進むので、古い時代ほど 1 秒に進む年が多い (紀元前は 1 秒に約 130 年、19 世紀以降は約 6 年)
-export const PLAY_SECONDS = 180;
+// スライダーの上を一定の速さで進むので、古い時代ほど 1 秒に進む年が多い (紀元前は 1 秒に約 65 年、19 世紀以降は約 3 年)。
+// はじめは 180 秒にしていたが、速すぎて出来事を追えなかったので倍にした
+export const PLAY_SECONDS = 360;
 export const PLAY_SPEEDS: readonly number[] = [1, 2, 4, 0.5];
 
 // 再生で dt 秒たったあとのスライダーの位置 (0〜1)。右端で止まる

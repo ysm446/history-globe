@@ -17,6 +17,16 @@ export const INVASION_COLOR = '#ff5a48';
 const MAX_ARROWS = 24; // 一度に出す矢印の数
 const STEP_DEGREES = 8; // 長い矢印は、大円に沿ってこの角度ごとに点を足す (経緯度でまっすぐ結ぶと、高緯度で遠回りに見える)
 const RADIANS = Math.PI / 180;
+const REVEAL_SECONDS = 2; // 矢印が伸び終えるまでの時間 (年が止まっているとき)
+const REVEAL_MIN_SECONDS = 0.25;
+const REVEAL_SHARE = 0.5; // 年送りの間は、戦いが出ている時間のこの割合で伸び終える
+
+// 矢印が伸び終えるまでの時間 (秒)。年送りの間は、戦いが出ている時間 (shownYears 年分) に合わせて短くする。
+// yearsPerSecond は年の進む速さ (止まっているときは 0)
+export function revealSeconds(yearsPerSecond: number, shownYears: number): number {
+  if (!(yearsPerSecond > 0)) return REVEAL_SECONDS;
+  return Math.min(REVEAL_SECONDS, Math.max(REVEAL_MIN_SECONDS, (shownYears / yearsPerSecond) * REVEAL_SHARE));
+}
 
 // 2 点を大円に沿って結ぶ点の並び ([緯度, 経度])。両端を含む
 export function greatCircle(from: [number, number], to: [number, number], stepDegrees = STEP_DEGREES): [number, number][] {
@@ -85,7 +95,8 @@ export class InvasionArrows {
     return this.shown.size;
   }
 
-  set(arrows: readonly InvasionArrow[]): void {
+  // reveal は、新しく出す矢印が伸び終えるまでの時間 (秒)
+  set(arrows: readonly InvasionArrow[], reveal = REVEAL_SECONDS): void {
     const keep = new Set(arrows.map((arrow) => arrow.key));
     for (const [key, entry] of this.shown) {
       if (keep.has(key)) continue;
@@ -97,7 +108,7 @@ export class InvasionArrows {
       if (this.shown.has(arrow.key)) continue;
       const entry: Shown = { wanted: true, handle: null };
       this.shown.set(arrow.key, entry);
-      const spec: HighlightSpec = { type: 'arrow', points: arrow.points, color: INVASION_COLOR, fade: true, countries: false };
+      const spec: HighlightSpec = { type: 'arrow', points: arrow.points, color: INVASION_COLOR, fade: true, countries: false, reveal };
       void this.adder
         .add(spec)
         .catch(() => null)

@@ -144,7 +144,7 @@ export type HighlightSpec = HighlightStyle &
     | { type: 'river'; name: string }
     | { type: 'area'; name: string }
     | { type: 'line'; points: [number, number][]; name?: string } // [lat, lon] の並び
-    | { type: 'arrow'; points: [number, number][]; name?: string; width?: number; fade?: boolean; opaque?: boolean; offset?: number } // 太さのある矢印。width は太さ (km)、fade は根元をグラデーションで消す、opaque は塗りをほぼ不透明にする、offset は根元と先端を横へずらす幅 (km。正は右)
+    | { type: 'arrow'; points: [number, number][]; name?: string; width?: number; fade?: boolean; opaque?: boolean; offset?: number; reveal?: number } // 太さのある矢印。width は太さ (km)、fade は根元をグラデーションで消す、opaque は塗りをほぼ不透明にする、offset は根元と先端を横へずらす幅 (km。正は右)、reveal は伸び終えるまでの時間 (秒。省くと 3 秒)
     | { type: 'polygon'; points: [number, number][]; name?: string }
     | { type: 'point'; name?: string; lat?: number; lon?: number; elevation?: number } // 名前で探すか、座標で置く。elevation は標高 (m)
   );
@@ -1079,7 +1079,7 @@ export class Highlights {
       const firstShare = pieces[0].lengthKm / split.lengthKm;
       const fade = spec.fade ? arrowFadeShare(widthKm, pieces[0].lengthKm) * firstShare : 0;
       // 分けた本数が多いと、1 本あたりの伸びる時間が短くなるので、全体の時間を少し延ばす
-      const revealSeconds = THICK_ARROW_REVEAL_SECONDS * Math.min(2, 1 + 0.25 * (pieces.length - 1));
+      const revealSeconds = (spec.reveal ?? THICK_ARROW_REVEAL_SECONDS) * Math.min(2, 1 + 0.25 * (pieces.length - 1));
       const material = new THREE.ShaderMaterial({
         uniforms: {
           uTime: { value: 0 },
