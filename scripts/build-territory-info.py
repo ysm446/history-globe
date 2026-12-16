@@ -76,19 +76,19 @@ def fetch_extracts(titles: list[str]) -> dict[str, str]:
     return result
 
 
-def summarize(extract: str) -> str:
-    """読みがなの括弧書きを落とし、SUMMARY_MAX 文字までの文で切る。"""
+def summarize(extract: str, limit: int = SUMMARY_MAX) -> str:
+    """読みがなの括弧書きを落とし、limit 文字までの文で切る。"""
     text = re.sub(r"\s+", " ", extract).strip()
     for _ in range(3):  # 入れ子の括弧
         text = re.sub(r"[（(][^（）()]*[）)]", "", text)
     text = re.sub(r"\s+", " ", text).strip()
     out = ""
     for sentence in re.findall(r"[^。]*。|[^。]+$", text):
-        if out and len(out) + len(sentence) > SUMMARY_MAX:
+        if out and len(out) + len(sentence) > limit:
             break
         out += sentence
-    if len(out) > SUMMARY_MAX:
-        out = out[: SUMMARY_MAX - 1] + "…"
+    if len(out) > limit:
+        out = out[: limit - 1] + "…"
     return out.strip()
 
 

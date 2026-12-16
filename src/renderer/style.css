@@ -2117,6 +2117,35 @@ select.native-select {
   border-top: 1px solid var(--line);
 }
 
+.info-card-extra {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.info-card-extra-title {
+  margin-bottom: 4px;
+  color: #ffb38a;
+  font-weight: 500;
+}
+
+.info-card-extra-summary {
+  margin: 6px 0 0;
+  color: var(--text-2);
+}
+
+.info-card-title.event {
+  color: #ffe2b0; /* 地球の上の戦いの名前 (.event-label) と同じ */
+}
+
+.event-label.hover {
+  color: #fff;
+}
+
+.feed-row.hover {
+  background: rgba(40, 44, 56, 0.9);
+}
+
 .info-card-hint {
   margin-top: 8px;
   color: var(--text-2);

@@ -70,6 +70,9 @@ test('戦争中の国と、始まった戦争、終わった戦争', async () =>
   assert.equal(wars.count, 3);
   assert.deepEqual([...wars.atWar(1405)].sort(), [[0, '百年戦争'], [1, '百年戦争'], [2, '百年戦争']]);
   assert.deepEqual([...wars.atWar(1460)], []);
+  assert.equal(wars.warsAt(1405).get(1)?.id, 'Q10');
+  assert.deepEqual(wars.byId('Q11')?.entities, [1]);
+  assert.equal(wars.byId('Q12'), null);
   assert.deepEqual(wars.started(1336, 1337).map((war) => war.name), ['百年戦争']);
   assert.deepEqual(wars.ended(1452, 1500).map((war) => war.name), ['百年戦争']);
 });

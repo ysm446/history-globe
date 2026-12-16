@@ -78,7 +78,14 @@ export interface CountryInfo {
   wiki?: string;
 }
 
-export type InfoKind = 'river' | 'lake' | 'region' | 'peak' | 'city' | 'country' | 'territory';
+export type InfoKind = 'river' | 'lake' | 'region' | 'peak' | 'city' | 'country' | 'territory' | 'event';
+
+// 札の中身。extra は、下に区切って足すもう 1 つのまとまり (戦争中の国の、その戦争)
+export interface InfoContent {
+  facts: [string, string][];
+  summary?: string;
+  extra?: { title: string; facts: [string, string][]; summary?: string };
+}
 
 export interface InfoTarget {
   kind: InfoKind;
@@ -88,8 +95,8 @@ export interface InfoTarget {
   category?: string; // 範囲の種類 (Natural Earth の FEATURECLA)
   color?: string; // 見出しの色 (範囲は地球の上の名前と同じ色)
   hint?: string; // 札の下に添える操作の案内 (都市は「クリックでこの都市へ移る」)
-  // 札の中身を呼び出し側で用意したもの (その年の国。年で中身が変わるので、鍵に年ごとの行を含める)
-  content?: { facts: [string, string][]; summary?: string };
+  // 札の中身を呼び出し側で用意したもの (その年の国、戦いと戦争。国は年で中身が変わるので、鍵に年ごとの行を含める)
+  content?: InfoContent;
 }
 
 // 範囲の種類 (Natural Earth の FEATURECLA) の日本語
@@ -218,8 +225,8 @@ export class InfoCard {
   }
 
   private load(kind: InfoKind): Promise<void> {
-    if (kind === 'territory') return Promise.resolve(); // 中身は呼び出し側が渡す
-    const imports: Record<Exclude<InfoKind, 'territory'>, () => Promise<void>> = {
+    if (kind === 'territory' || kind === 'event') return Promise.resolve(); // 中身は呼び出し側が渡す
+    const imports: Record<Exclude<InfoKind, 'territory' | 'event'>, () => Promise<void>> = {
       river: () => import('./data/river-info.json').then((m) => void (this.data.river = m.default as unknown as Record<string, RiverInfo>)),
       lake: () => import('./data/lake-info.json').then((m) => void (this.data.lake = m.default as unknown as Record<string, LakeInfo>)),
       region: () => import('./data/region-info.json').then((m) => void (this.data.region = m.default as unknown as Record<string, RegionInfo>)),
@@ -233,9 +240,10 @@ export class InfoCard {
   }
 
   // 札に出す事実の並びと説明。データがなければ null
-  private content(target: InfoTarget): { facts: [string, string][]; summary?: string } | null {
+  private content(target: InfoTarget): InfoContent | null {
     switch (target.kind) {
       case 'territory':
+      case 'event':
         return target.content ?? null;
       case 'river': {
         const info = this.data.river?.[target.key];
@@ -282,32 +290,47 @@ export class InfoCard {
       if (now - this.pendingSince < SHOW_DELAY_MS) return;
       const content = this.content(target);
       if (!content) return;
-      this.render(target, content.facts, content.summary);
+      this.render(target, content);
       this.shownKey = id;
     }
     this.place(target.box);
   }
 
-  private render(target: InfoTarget, items: [string, string][], summaryText: string | undefined): void {
+  private render(target: InfoTarget, content: InfoContent): void {
     const title = document.createElement('div');
     title.className = `info-card-title ${target.kind}`;
     title.textContent = target.name;
     title.style.color = target.color ?? '';
-    const facts = document.createElement('dl');
-    facts.className = 'info-card-facts';
-    for (const [term, value] of items) {
-      const dt = document.createElement('dt');
-      dt.textContent = term;
-      const dd = document.createElement('dd');
-      dd.textContent = value;
-      facts.append(dt, dd);
-    }
-    const parts: HTMLElement[] = [title, facts];
-    if (summaryText) {
+    const factList = (items: [string, string][]): HTMLElement => {
+      const facts = document.createElement('dl');
+      facts.className = 'info-card-facts';
+      for (const [term, value] of items) {
+        const dt = document.createElement('dt');
+        dt.textContent = term;
+        const dd = document.createElement('dd');
+        dd.textContent = value;
+        facts.append(dt, dd);
+      }
+      return facts;
+    };
+    const paragraph = (text: string, className: string): HTMLElement => {
       const summary = document.createElement('p');
-      summary.className = 'info-card-summary';
-      summary.textContent = summaryText;
-      parts.push(summary);
+      summary.className = className;
+      summary.textContent = text;
+      return summary;
+    };
+    const summaryText = content.summary ?? content.extra?.summary;
+    const parts: HTMLElement[] = [title, factList(content.facts)];
+    if (content.summary) parts.push(paragraph(content.summary, 'info-card-summary'));
+    if (content.extra) {
+      const extra = document.createElement('div');
+      extra.className = 'info-card-extra';
+      const extraTitle = document.createElement('div');
+      extraTitle.className = 'info-card-extra-title';
+      extraTitle.textContent = content.extra.title;
+      extra.append(extraTitle, factList(content.extra.facts));
+      if (content.extra.summary) extra.append(paragraph(content.extra.summary, 'info-card-extra-summary'));
+      parts.push(extra);
     }
     if (target.hint) {
       const hint = document.createElement('div');
@@ -318,7 +341,15 @@ export class InfoCard {
     const source = document.createElement('div');
     source.className = 'info-card-source';
     source.textContent =
-      target.kind === 'territory' ? (summaryText ? '出典: Cliopatria、Wikipedia' : '出典: Cliopatria') : summaryText ? '出典: Wikipedia、Wikidata' : '出典: Wikidata';
+      target.kind === 'territory'
+        ? content.extra
+          ? '出典: Cliopatria、Wikipedia、Wikidata'
+          : summaryText
+            ? '出典: Cliopatria、Wikipedia'
+            : '出典: Cliopatria'
+        : summaryText
+          ? '出典: Wikipedia、Wikidata'
+          : '出典: Wikidata';
     parts.push(source);
     this.element.replaceChildren(...parts);
     this.element.hidden = false;

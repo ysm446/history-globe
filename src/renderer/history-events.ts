@@ -12,6 +12,16 @@ export interface EventDocument {
   wars?: WarRow[];
 }
 
+// 戦いと戦争の説明 (assets/history/event-info.json。scripts/build-event-info.py が作る)。どれも、ないことがある
+export interface EventInfo {
+  summary?: string; // 日本語版 Wikipedia の記事の冒頭
+  wiki?: string;
+  desc?: string; // Wikidata の短い説明
+  places?: string[]; // 場所
+  parts?: string[]; // 属する戦争など
+  sides?: string[]; // 参加した勢力
+}
+
 export interface War {
   id: string;
   name: string;
@@ -61,6 +71,11 @@ export class HistoryEvents {
     return this.events.length;
   }
 
+  // Wikidata の ID から戦いを引く
+  byId(id: string): HistoryEvent | null {
+    return this.events.find((event) => event.id === id) ?? null;
+  }
+
   // 年が after より後で、until 以下の出来事 (年の順)
   between(after: number, until: number): HistoryEvent[] {
     return this.events.filter((event) => event.year > after && event.year <= until);
@@ -106,8 +121,18 @@ export class HistoryWars {
     return this.wars.length;
   }
 
+  // Wikidata の ID から戦争を引く
+  byId(id: string): War | null {
+    return this.wars.find((war) => war.id === id) ?? null;
+  }
+
   // その年に戦争中の国 (entities の番号) と、その戦争の名前。複数あるときは記事の多い戦争
   atWar(year: number): Map<number, string> {
+    return new Map([...this.warsAt(year)].map(([entity, war]) => [entity, war.name]));
+  }
+
+  // その年に戦争中の国 (entities の番号) と、その戦争。複数あるときは記事の多い戦争
+  warsAt(year: number): Map<number, War> {
     const best = new Map<number, War>();
     for (const war of this.wars) {
       if (war.start > year) break;
@@ -117,7 +142,7 @@ export class HistoryWars {
         if (!current || war.links > current.links) best.set(entity, war);
       }
     }
-    return new Map([...best].map(([entity, war]) => [entity, war.name]));
+    return best;
   }
 
   // after より後、until までに始まった戦争

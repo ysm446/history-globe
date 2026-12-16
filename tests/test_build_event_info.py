@@ -1,0 +1,51 @@
+"""scripts/build-event-info.py の、記事名の取り出しと説明の組み立ての確認。"""
+
+import importlib.util
+import json
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("build_event_info", ROOT / "scripts" / "build-event-info.py")
+build = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(build)
+
+
+class EventInfoTest(unittest.TestCase):
+    def test_ids_are_unique_and_ordered(self):
+        document = {"events": [[1600, 35.0, 136.0, 40, "戦い", "Q20"], [1615, 34.0, 135.0, 30, "陣", "Q3"]], "wars": [[1904, 1905, 80, "戦争", "Q3", []]]}
+        self.assertEqual(build.event_ids(document), ["Q3", "Q20"])
+
+    def test_facts_keep_only_what_exists(self):
+        rows = [
+            {"item": "http://www.wikidata.org/entity/Q1", "title": "関ヶ原の戦い", "desc": "1600年の合戦", "places": "関ケ原町", "parts": "", "sides": "東軍|西軍|東軍"},
+            {"item": "http://www.wikidata.org/entity/Q2", "title": "", "desc": "", "places": "", "parts": "", "sides": ""},
+        ]
+        self.assertEqual(
+            build.facts_from(rows),
+            {"Q1": {"wiki": "関ヶ原の戦い", "desc": "1600年の合戦", "places": ["関ケ原町"], "sides": ["東軍", "西軍"]}, "Q2": {}},
+        )
+
+    def test_info_uses_summary_when_extract_exists(self):
+        facts = {"Q1": {"wiki": "関ヶ原の戦い", "desc": "合戦"}, "Q2": {"wiki": "ない記事"}, "Q3": {"desc": "説明だけ"}}
+        info = build.build_info(facts, {"関ヶ原の戦い": "関ヶ原の戦い（せきがはらのたたかい）は、合戦である。", "ない記事": ""})
+        self.assertEqual(
+            info,
+            {"Q1": {"desc": "合戦", "summary": "関ヶ原の戦いは、合戦である。", "wiki": "関ヶ原の戦い"}, "Q3": {"desc": "説明だけ"}},
+        )
+
+    def test_bundled_info_matches_events(self):
+        directory = ROOT / "assets" / "history"
+        path = directory / "event-info.json"
+        if not path.exists():
+            self.skipTest("event-info.json がない")
+        info = json.loads(path.read_text(encoding="utf-8"))["info"]
+        ids = set(build.event_ids(json.loads((directory / "events.json").read_text(encoding="utf-8"))))
+        self.assertTrue(info)
+        self.assertLessEqual(set(info), ids)
+        for entry in info.values():
+            self.assertLessEqual(len(entry.get("summary", "")), build.SUMMARY_MAX)
+
+
+if __name__ == "__main__":
+    unittest.main()

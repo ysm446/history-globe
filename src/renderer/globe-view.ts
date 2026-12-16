@@ -31,7 +31,7 @@ import { TourPlayer, type TourScene } from './tour';
 import { TimedHighlights } from './timed-highlights';
 import { detailWindow } from './territory-detail';
 import { EventLabels } from './event-labels';
-import { eventWindow, HistoryEvents, HistoryWars, warRecordsAt } from './history-events';
+import { eventWindow, HistoryEvents, HistoryWars, warRecordsAt, type EventInfo, type HistoryEvent, type War } from './history-events';
 import { areaScore, FeedQueue, steppedForward, type FeedItem } from './history-feed';
 import { BattleSound } from './battle-sound';
 import { HistoryFeedView } from './history-feed-view';
@@ -553,6 +553,8 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
   let eventsEnabled = true;
   let eventsStale = false;
   let eventsAt = 0; // 出来事を最後に置き直した時刻 (ms)
+  const EVENT_NAMES_SHOWN = 3; // 戦いと戦争の札に並べる、場所と属する戦争の数
+  const WAR_NAMES_SHOWN = 8; // 戦争の札に並べる、参加した国の数
   const EVENT_LIMIT = 40; // 一度に用意する出来事の数 (記事の多い順)
   // 年を進めたときに「いま起きたこと」として知らせる出来事 (戦い、国の成立と滅亡)。左下の速報欄と、その場所に一瞬出る印
   const feedView = new HistoryFeedView(el('history-feed'), el('event-bursts'), EARTH_SURFACE_RADIUS);
@@ -563,6 +565,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
   let yearFlash = false; // 次に領土を描き直すとき、持ち主が替わった所を光らせるか
   // 国の説明 (日本語版 Wikipedia の冒頭。元の名前がキー) と、国ごとの期間。名前に乗せたときの札に出す
   let territoryInfo: Record<string, { summary: string; wiki: string }> = {};
+  let eventInfo: Record<string, EventInfo> = {};
   let territorySpans: Map<number, EntitySpan> | null = null;
   // クリックで選んだ国。領土を線で囲む。年を動かして形が変わったら囲み直し、その国がなくなったら消す
   let selectedTerritory: { entity: number; record: number } | null = null;
@@ -624,17 +627,58 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     if (record >= 0) facts.push([`${yearLabel(historyYear)}の広さ`, `${largeNumberText(Math.round(data.records[record].area))} km²`]);
     const peak = data.records[span.peak];
     if (span.peak !== record) facts.push(['最大の広さ', `${largeNumberText(Math.round(span.area))} km² (${yearLabel(peak.from)}ごろ)`]);
-    const war = eventsEnabled ? historyWars?.atWar(historyYear).get(entity) : undefined;
-    if (war) facts.push(['戦争中', war]);
+    const war = eventsEnabled ? historyWars?.warsAt(historyYear).get(entity) : undefined;
     const summary = territoryInfo[data.entities[entity].name]?.summary;
     return {
       kind: 'territory',
-      key: `${entity}:${record}:${war ?? ''}:${selectedTerritory?.entity === entity}`,
+      key: `${entity}:${record}:${war?.id ?? ''}:${selectedTerritory?.entity === entity}`,
       name,
       box,
-      content: { facts, summary },
+      content: { facts, summary, extra: war ? { title: `戦争中: ${war.name}`, ...warContent(war) } : undefined },
       hint: selectedTerritory?.entity === entity ? 'クリックで囲みを消す' : 'クリックで領土を囲む',
     };
+  }
+
+  // 戦争の札の中身。期間と、参加した国 (領土のデータにある国だけ。どちらの側かは分からない)
+  function warContent(war: War): { facts: [string, string][]; summary?: string } {
+    const facts: [string, string][] = [['期間', war.end > war.start ? `${yearLabel(war.start)}〜${yearLabel(war.end)}` : `${yearLabel(war.start)}〜`]];
+    if (territories) {
+      const data = territories;
+      const names = [...new Set(war.entities.filter((entity) => !data.entities[entity].composite).map((entity) => data.entities[entity].ja ?? data.entities[entity].name))];
+      const shown = names.slice(0, WAR_NAMES_SHOWN);
+      if (shown.length > 0) facts.push(['参加した国', shown.join('、') + (names.length > shown.length ? ` ほか ${names.length - shown.length}` : '')]);
+    }
+    const info = eventInfo[war.id];
+    if (info?.places) facts.push(['場所', info.places.slice(0, EVENT_NAMES_SHOWN).join('、')]);
+    if (info?.parts) facts.push(['属する戦い', info.parts.slice(0, EVENT_NAMES_SHOWN).join('、')]);
+    return { facts, summary: info?.summary ?? info?.desc };
+  }
+
+  function warCard(war: War, box: LabelBox, key: string): InfoTarget {
+    return { kind: 'event', key, name: war.name, box, content: warContent(war) };
+  }
+
+  // 戦いの札の中身。年、場所、属する戦争、交戦した勢力 (Wikidata にあるものだけ) と説明
+  function battleCard(event: HistoryEvent, box: LabelBox, key: string): InfoTarget {
+    const facts: [string, string][] = [['年', yearLabel(event.year)]];
+    const info = eventInfo[event.id];
+    if (info?.places) facts.push(['場所', info.places.slice(0, EVENT_NAMES_SHOWN).join('、')]);
+    if (info?.parts) facts.push(['戦争', info.parts.slice(0, EVENT_NAMES_SHOWN).join('、')]);
+    if (info?.sides) facts.push(['交戦', info.sides.join('、')]);
+    return { kind: 'event', key, name: event.name, box, content: { facts, summary: info?.summary ?? info?.desc } };
+  }
+
+  // 速報欄の行に乗せたときの札。戦い、開戦、終結だけ (成立と滅亡は国の名前から見られる)
+  function feedCard(item: FeedItem, box: LabelBox): InfoTarget | null {
+    if (item.kind === 'battle') {
+      const event = historyEvents?.byId(item.key);
+      return event ? battleCard(event, box, `feed:${item.key}`) : null;
+    }
+    if (item.kind === 'war' || item.kind === 'peace') {
+      const war = historyWars?.byId(item.key.slice(item.key.indexOf(':') + 1));
+      return war ? warCard(war, box, `feed:${item.key}`) : null;
+    }
+    return null;
   }
 
   // previous より後、year までに起きた出来事を、知らせる候補に入れる
@@ -756,8 +800,9 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
 
   // 領土のデータは、初めて過去の年を見るときに読み込む
   async function loadTerritories(): Promise<void> {
-    const { document: source, points, events, info } = await window.weatherApi.loadHistory();
+    const { document: source, points, events, info, eventInfo: loadedEventInfo } = await window.weatherApi.loadHistory();
     territoryInfo = info;
+    eventInfo = loadedEventInfo;
     historyEvents = new HistoryEvents(events);
     historyWars = new HistoryWars(events, source.entities);
     eventsStale = true;
@@ -2025,6 +2070,10 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
 
   // 詳しい情報の札を出すもの。都市のラベル (ボタン) と選んだ都市の地名、地形の名前、国名の順に探す
   function hoverTarget(terrain: ReturnType<typeof terrainLabels.pickAt>): InfoTarget | null {
+    // 速報欄の行と戦いの名前は、先に調べて、乗せた印 (.hover) をいつも今の状態にする
+    const pointing = hoverPointer.inside && !hoverPointer.pressed;
+    const fed = pointing ? feedView.pickAt(hoverPointer.x, hoverPointer.y) : feedView.pickAt(-1, -1);
+    const battle = pointing && !fed ? eventLabels.pickAt(hoverPointer.x, hoverPointer.y) : eventLabels.pickAt(-1, -1);
     const city = cityLabels.hovered();
     if (city) {
       return { kind: 'city', key: city.place.name, name: city.place.name, box: city.box, hint: 'クリックでこの都市へ移る' };
@@ -2045,6 +2094,9 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
         color: terrain.kind === 'region' ? terrain.color : undefined,
       };
     }
+    const fedCard = fed ? feedCard(fed.item, fed.box) : null;
+    if (fedCard) return fedCard;
+    if (battle) return battleCard(battle.event, battle.box, battle.event.id);
     const country = hoverPointer.inside && !hoverPointer.pressed ? countryLabels.pickAt(hoverPointer.x, hoverPointer.y) : null;
     if (country) return { kind: 'country', key: country.a3, name: country.name, box: country.box };
     const territory = hoverPointer.inside && !hoverPointer.pressed ? territoryLabels.pickAt(hoverPointer.x, hoverPointer.y) : null;

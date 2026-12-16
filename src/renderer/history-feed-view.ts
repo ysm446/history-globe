@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { battleScale } from './battle-sound';
 import { lonLatToVector3 } from './globe';
 import type { FeedItem, FeedKind } from './history-feed';
+import type { LabelBox } from './label-layout';
 import type { WorldToScreen } from './screen-labels';
 import { tickLabel } from './year-scale';
 
@@ -129,7 +130,8 @@ interface Burst {
 
 export class HistoryFeedView {
   private bursts: Burst[] = [];
-  private readonly rows: { element: HTMLElement; until: number }[] = [];
+  private readonly rows: { element: HTMLElement; until: number; item: FeedItem }[] = [];
+  private hovered: HTMLElement | null = null;
   private readonly list: HTMLElement;
   private readonly burstContainer: HTMLElement;
   private readonly radius: number;
@@ -160,7 +162,7 @@ export class HistoryFeedView {
     row.innerHTML = ICONS[item.kind];
     row.append(year, text);
     this.list.append(row);
-    this.rows.push({ element: row, until: now + ROW_SECONDS * 1000 });
+    this.rows.push({ element: row, until: now + ROW_SECONDS * 1000, item });
     while (this.rows.length > MAX_ROWS) this.rows.shift()!.element.remove();
     const customHtml = BURST_HTML[item.kind];
     const scale = battleScale(item.score).toFixed(2);
@@ -176,6 +178,26 @@ export class HistoryFeedView {
       this.burstContainer.append(element);
       this.bursts.push({ element, world: lonLatToVector3(place.lon, place.lat, this.radius), until: now + BURST_SECONDS * 1000 });
     }
+  }
+
+  // 画面の点 (x, y) にある速報欄の行。乗せた行を明るくし、詳しい情報の札を出すのに使う
+  pickAt(x: number, y: number): { item: FeedItem; box: LabelBox } | null {
+    let found: { item: FeedItem; box: LabelBox; element: HTMLElement } | null = null;
+    if (!this.list.hidden) {
+      for (const row of this.rows) {
+        const rect = row.element.getBoundingClientRect();
+        if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+          found = { item: row.item, box: { x: rect.left, y: rect.top, width: rect.width, height: rect.height }, element: row.element };
+          break;
+        }
+      }
+    }
+    if (found?.element !== this.hovered) {
+      this.hovered?.classList.remove('hover');
+      found?.element.classList.add('hover');
+      this.hovered = found?.element ?? null;
+    }
+    return found ? { item: found.item, box: found.box } : null;
   }
 
   clear(): void {

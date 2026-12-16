@@ -4,19 +4,21 @@ import * as THREE from 'three';
 import { lonLatToVector3 } from './globe';
 import { minLinksAt, type HistoryEvent } from './history-events';
 import { placeLabels, type LabelBox } from './label-layout';
-import { applyLayout, ensureMeasured, shownBoxes, type ScreenLabel, type WorldToScreen } from './screen-labels';
+import { applyLayout, ensureMeasured, labelAt, shownBoxes, updateHover, type ScreenLabel, type WorldToScreen } from './screen-labels';
 import { tickLabel } from './year-scale';
 
 const MARK_X = 6; // ラベルの左端から印の中心まで (style.css の .event-mark と合わせる)
 
 interface EventLabel extends ScreenLabel {
   id: string;
+  event: HistoryEvent;
   links: number;
   world: THREE.Vector3;
 }
 
 export class EventLabels {
   private labels: EventLabel[] = [];
+  private hovered: EventLabel | null = null;
   private readonly container: HTMLElement;
   private readonly radius: number;
 
@@ -51,6 +53,7 @@ export class EventLabels {
       return {
         element,
         id: event.id,
+        event,
         links: event.links,
         world: lonLatToVector3(event.lon, event.lat, this.radius),
         width: 0,
@@ -63,6 +66,13 @@ export class EventLabels {
       };
     });
     for (const gone of previous.values()) gone.element.remove();
+  }
+
+  // 画面の点 (x, y) にある、出ている出来事。乗せた名前を明るくし、詳しい情報の札を出すのに使う
+  pickAt(x: number, y: number): { event: HistoryEvent; box: LabelBox } | null {
+    const found = this.container.hidden ? null : labelAt(this.labels, x, y);
+    this.hovered = updateHover(this.hovered, found);
+    return found ? { event: found.event, box: found.box! } : null;
   }
 
   shownBoxes(): LabelBox[] {
