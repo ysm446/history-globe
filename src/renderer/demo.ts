@@ -7,7 +7,7 @@ export interface DemoPlace extends LonLat {
 }
 
 // デモは、始めに地球の全景と設定地点を見せ、そのあと都市から都市へ移る区間を繰り返す。
-// 今の様子を見せたいので、ずっと天気モード (雲を出す) にする
+// 雲のある地球を見せたいので、ずっと天気モード (雲を出す) にする
 export const DEMO_MODE: MapMode = 'weather';
 export const DEMO_GLOBE_SECONDS = 20; // 始めの地球の全景 (昼側)
 export const DEMO_HOME_SECONDS = 20; // 設定地点へ降りて旋回する時間 (降りる時間を含む)

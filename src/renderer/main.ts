@@ -3,23 +3,20 @@ import { initMcpBridge } from './mcp-bridge';
 import { initCustomSelects } from './custom-select';
 import { initDemo } from './demo-controller';
 import { initLensControls } from './camera-panel';
+import { initClockView, setClockTime, showClockPlace } from './clock-view';
 import { initCloudFlowDemo } from './cloud-flow-demo';
 import { initDisplayMenu } from './display-menu';
 import { el, errorMessage, setStatus } from './dom';
 import { initGlobe } from './globe-view';
 import { initKeyHelp } from './key-help';
-import { loadingStatus } from './loading-status';
 import { initMapLayers } from './map-layers';
 import { initMusicPlayer } from './music-player';
 import { initScreenRecorder } from './screen-recorder';
-import { hideNews, initNewsView, renderHourly, renderNews, setClockOffset, setClockTime, showClockPlace } from './news-view';
 import { initSettingsDialog } from './settings-dialog';
 import { initTimeControl } from './time-control';
 import { initTooltips } from './tooltip';
 import { initTourPanel } from './tour-panel';
 import { applyUiFont } from './ui-font';
-
-const NEWS_REFRESH_MS = 15 * 60_000; // Open-Meteo の現在値は 15 分刻み
 
 const SCREENSHOT_TOAST_MS = 6000; // クリックする余裕を持たせる
 
@@ -58,16 +55,8 @@ function initScreenshotToast(): (kind: 'screenshot' | 'recording', filePath: str
   return show;
 }
 
-const PANELS_RIGHT_MIN_WIDTH = 901; // これより狭い画面ではパネルを下に置く (style.css と合わせる)
-// これ以下の高さでは、左下の予報が左上のパネルに重なるので右の列へ移す
-const PANELS_RIGHT_HEIGHT = 810;
-const PANELS_RIGHT_HEIGHT_DETAILS_CLOSED = 710;
-
 // 設定でパネルを隠すときの body のクラス (style.css と合わせる) と、その設定の項目
 const PANEL_VISIBILITY: Record<keyof PanelSettings, [className: string, setting: keyof GraphicsSettings]> = {
-  hourly: ['hide-hourly-panel', 'show_hourly_panel'],
-  weekly: ['hide-weekly-panel', 'show_weekly_panel'],
-  details: ['hide-details-panel', 'show_details_panel'],
   camera: ['hide-camera-panel', 'show_camera_panel'],
   tours: ['hide-tour-panel', 'show_tour_panel'],
 };
@@ -75,28 +64,13 @@ const PANEL_VISIBILITY: Record<keyof PanelSettings, [className: string, setting:
 // パネルの開閉と、設定での表示・非表示。閉じた状態は次に起動したときも残す
 function initPanelFolds() {
   const folds: Record<keyof PanelSettings, HTMLDetailsElement> = {
-    hourly: el<HTMLDetailsElement>('fold-hourly'),
-    weekly: el<HTMLDetailsElement>('fold-weekly'),
-    details: el<HTMLDetailsElement>('fold-details'),
     camera: el<HTMLDetailsElement>('fold-camera'),
     tours: el<HTMLDetailsElement>('fold-tours'),
   };
   const read = (): PanelSettings => ({
-    hourly: folds.hourly.open,
-    weekly: folds.weekly.open,
-    details: folds.details.open,
     camera: folds.camera.open,
     tours: folds.tours.open,
   });
-  const isShown = (key: keyof PanelSettings): boolean =>
-    !document.body.classList.contains(PANEL_VISIBILITY[key][0]);
-  function syncPanelColumn(): void {
-    const limit = folds.details.open && isShown('details') ? PANELS_RIGHT_HEIGHT : PANELS_RIGHT_HEIGHT_DETAILS_CLOSED;
-    document.body.classList.toggle('panels-right', window.innerWidth >= PANELS_RIGHT_MIN_WIDTH && window.innerHeight <= limit);
-  }
-  window.addEventListener('resize', syncPanelColumn);
-  folds.details.addEventListener('toggle', syncPanelColumn);
-  syncPanelColumn();
   let saved = JSON.stringify(read());
   let saving: Promise<unknown> = Promise.resolve();
   for (const fold of Object.values(folds)) {
@@ -113,9 +87,6 @@ function initPanelFolds() {
   return {
     applyPanels(panels: PanelSettings): void {
       saved = JSON.stringify(panels);
-      folds.hourly.open = panels.hourly;
-      folds.weekly.open = panels.weekly;
-      folds.details.open = panels.details;
       folds.camera.open = panels.camera;
       folds.tours.open = panels.tours ?? true;
     },
@@ -123,7 +94,6 @@ function initPanelFolds() {
       for (const [className, setting] of Object.values(PANEL_VISIBILITY)) {
         document.body.classList.toggle(className, !graphics[setting]);
       }
-      syncPanelColumn();
     },
   };
 }
@@ -132,12 +102,11 @@ async function init(): Promise<void> {
   // OS 標準のツールチップと選択の一覧を、アプリのデザインのものに置き換える
   initTooltips();
   initCustomSelects();
-  initNewsView();
+  initClockView();
   const showSavedToast = initScreenshotToast();
   initKeyHelp();
   const { applyPanels, showPanels } = initPanelFolds();
   const globe = initGlobe(selectCity, (next) => showView(next));
-  window.__historyGlobeDebug.renderHourly = renderHourly;
   const mapLayers = initMapLayers(globe);
   const cloudFlowDemo = initCloudFlowDemo(globe);
   // 右下の「表示」のメニュー。設定の「表示」と同じ値を切り替えて保存する
@@ -212,103 +181,40 @@ async function init(): Promise<void> {
   );
 
   const status = el('weather-status');
-  const refreshBtn = el<HTMLButtonElement>('refresh');
 
-  let homeNews: NewsReport | null = null;
-  let showingCity = false;
-  let requestId = 0;
-  async function refreshNews(): Promise<void> {
-    const id = ++requestId;
-    refreshBtn.disabled = true;
-    setStatus(status, ''); // 取得中の知らせは下の中央に出す
-    try {
-      const news = await loadingStatus().track('天気の情報を取得しています…', window.weatherApi.getNews(viewAt?.toISOString()));
-      if (id !== requestId) return; // 地点変更などで新しい取得が始まっていたら捨てる
-      homeNews = news;
-      if (!showingCity) renderNews(news); // 都市を見せている間は、戻るときに出す
-      setStatus(status, '');
-    } catch (err) {
-      if (id !== requestId) return;
-      setStatus(status, errorMessage(err), true);
-    } finally {
-      if (id === requestId) refreshBtn.disabled = false;
-    }
-  }
-
-  // 時計に出す場所。時刻のスライダーの日の出と日の入りも、同じ場所と時差 (null はパソコンの時刻) で出す
-  function setClockPlace(location: WeatherLocation | null, offsetSeconds: number | null = null): void {
+  // 時計に出す場所。時刻のスライダーの日の出と日の入りも、同じ場所で出す (時刻はパソコンの時刻)
+  function setClockPlace(location: WeatherLocation | null): void {
     showClockPlace(location);
-    timeControl.setSunPlace(location && { lat: location.latitude, lon: location.longitude }, offsetSeconds);
+    timeControl.setSunPlace(location && { lat: location.latitude, lon: location.longitude }, null);
   }
 
-  function showCity(news: NewsReport): void {
+  // ラベルやデモで選んだ都市。設定地点は変えず、左上の地点を押すと (ホームへ戻る) 元に戻す
+  let homeLocation: WeatherLocation | null = null;
+  let showingCity = false;
+
+  function showCity(place: DemoPlace): void {
     showingCity = true;
-    setClockOffset(news.utc_offset_seconds);
-    renderNews(news);
-    setClockPlace(news.location, news.utc_offset_seconds);
+    setClockPlace({ name: place.name, admin1: null, country: null, country_code: null, latitude: place.lat, longitude: place.lon });
   }
 
   function showHome(): void {
-    cityRequest++;
-    endCityLoading();
-    if (selectedCity) setStatus(status, '');
-    selectedCity = null;
     if (!showingCity) return;
     showingCity = false;
-    setClockOffset(null);
-    if (homeNews) {
-      renderNews(homeNews);
-      setClockPlace(homeNews.location);
-    } else {
-      hideNews(); // 地点が未設定のときは、都市の文を残さない
-      setClockPlace(null);
-    }
-  }
-
-  // ラベルで選んだ都市の天気。設定地点は変えず、左上の地点を押すと (ホームへ戻る) 元に戻す
-  let selectedCity: DemoPlace | null = null;
-  let cityRequest = 0;
-  let endCityLoading = (): void => {};
-  async function loadCity(place: DemoPlace): Promise<void> {
-    const request = ++cityRequest;
-    setStatus(status, '');
-    endCityLoading(); // 前に選んだ都市の知らせは残さない
-    const done = loadingStatus().start(`${place.name}の天気を取得しています…`);
-    endCityLoading = done;
-    try {
-      const news = await window.weatherApi.getPlaceNews(place.name, place.lat, place.lon, viewAt?.toISOString());
-      if (request !== cityRequest) return; // 別の都市を選んだり、地点へ戻ったりしていたら捨てる
-      showCity(news);
-      setStatus(status, '');
-    } catch (err) {
-      console.error('city weather failed', place.name, err);
-      if (request === cityRequest) setStatus(status, `${place.name}の天気を取得できませんでした`, true);
-    } finally {
-      done();
-    }
+    setClockPlace(homeLocation);
   }
 
   function selectCity(place: DemoPlace): void {
-    selectedCity = place;
     globe.showPlace(place);
-    void loadCity(place);
+    showCity(place);
   }
 
-  let hasLocation = false;
-
   // 過去の時刻。null は今で、動かしている間は太陽と時計だけが追従し、止めるとデータを取りに行く
-  let viewAt: Date | null = null;
   const timeControl = initTimeControl(
     (at) => {
       globe.setViewTime(at);
       setClockTime(at);
     },
-    (at) => {
-      viewAt = at;
-      mapLayers.setTime(at);
-      if (hasLocation) void refreshNews();
-      if (selectedCity) void loadCity(selectedCity);
-    },
+    (at) => mapLayers.setTime(at),
   );
 
   // 今の画質の設定。カメラのパネルの被写界深度と F 値は、これを書き換えて保存する
@@ -345,15 +251,13 @@ async function init(): Promise<void> {
 
   const settingsDialog = initSettingsDialog(
     (settings) => {
-      showHome();
-      hasLocation = settings.location !== null;
+      showingCity = false;
+      homeLocation = settings.location;
       setClockPlace(settings.location);
-      hideNews();
       if (settings.location) {
         if (view === 'solar') showView('globe'); // 新しい地点の上へ戻る
         globe.focusLocation(settings.location);
       }
-      void refreshNews();
     },
     applyGraphics,
     (settings) => music.apply(settings),
@@ -364,13 +268,8 @@ async function init(): Promise<void> {
   };
   const music = initMusicPlayer(() => openSettings('tab-music'));
 
-  refreshBtn.addEventListener('click', () => {
-    if (selectedCity) void loadCity(selectedCity);
-    else if (hasLocation) void refreshNews();
-    else openSettings();
-  });
   el('open-settings').addEventListener('click', () => openSettings());
-  // 左上の地点と天気を押すとホームへ戻る
+  // 左上の地点を押すとホームへ戻る
   function returnHome(): void {
     if (view === 'solar') showView('globe');
     showHome();
@@ -391,12 +290,12 @@ async function init(): Promise<void> {
     globe,
     { get: () => mode, apply: applyMode },
     { get: () => view, show: showView },
-    { hasHome: () => hasLocation, showHome, showCity, backToNow: () => timeControl.reset() },
+    { hasHome: () => homeLocation !== null, showHome, showCity, backToNow: () => timeControl.reset() },
   );
 
   try {
     const settings = await window.weatherApi.getSettings();
-    hasLocation = settings.location !== null;
+    homeLocation = settings.location;
     setClockPlace(settings.location);
     if (settings.graphics) applyGraphics(settings.graphics);
     if (settings.panels) applyPanels(settings.panels);
@@ -405,22 +304,13 @@ async function init(): Promise<void> {
     applyMode(settings.mode ?? 'normal');
     if (settings.location) {
       globe.startFromOverview(settings.location);
-      void refreshNews();
     } else {
-      setStatus(status, '天気を表示する場所を設定してください。');
+      setStatus(status, 'ホームにする場所を設定してください。');
       await settingsDialog.open();
     }
   } catch (err) {
     setStatus(status, errorMessage(err), true);
-    refreshBtn.disabled = true;
-    return;
   }
-
-  window.setInterval(() => {
-    if (viewAt) return; // 過去の値は変わらない
-    if (hasLocation) void refreshNews();
-    if (selectedCity) void loadCity(selectedCity);
-  }, NEWS_REFRESH_MS);
 }
 
 void init();

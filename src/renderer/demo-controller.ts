@@ -21,10 +21,9 @@ export function initDemo(
   globe: GlobeController,
   modes: { get(): MapMode; apply(mode: MapMode): void },
   views: { get(): GlobeView; show(view: GlobeView): void },
-  weather: { hasHome(): boolean; showHome(): void; showCity(news: NewsReport): void; backToNow(): void },
+  places: { hasHome(): boolean; showHome(): void; showCity(place: DemoPlace): void; backToNow(): void },
 ): void {
   const start = el<HTMLButtonElement>('start-demo');
-  const caption = el('demo-caption');
   const hint = el('demo-hint');
   let restore: { mode: MapMode; view: GlobeView } | null = null;
   let timer = 0;
@@ -34,36 +33,12 @@ export function initDemo(
   let legs = 0; // 始めてから足した区間の数 (始めの全景も 1 つと数える)
   let lastWay: DemoWay | null = null;
   let stoppedByStartButton = false;
-  let cityRequest = 0;
   const recent: string[] = [];
 
-  function showCaption(text: string): void {
-    caption.textContent = text;
-    caption.hidden = !text;
-  }
-
-  // 天気が届くまでと取得できないときは、どの都市を見ているかを字幕で示す
-  function showCity(place: DemoPlace): void {
-    const request = ++cityRequest;
-    showCaption(place.name);
-    window.weatherApi
-      .getPlaceNews(place.name, place.lat, place.lon)
-      .then((news) => {
-        if (request !== cityRequest) return;
-        weather.showCity(news);
-        showCaption('');
-      })
-      .catch((err) => {
-        console.error('city weather failed', place.name, err);
-        if (request === cityRequest) showCaption(`${place.name}(天気を取得できませんでした)`);
-      });
-  }
-
-  function showHomeWeather(): void {
-    cityRequest++;
-    weather.showHome();
+  // 左上の地名を設定地点に戻す
+  function showHomePlace(): void {
+    places.showHome();
     globe.setMarker();
-    showCaption('');
   }
 
   function show(view: GlobeView): void {
@@ -75,27 +50,27 @@ export function initDemo(
   function opening(): (() => number)[] {
     const globeScene = (): number => {
       show('globe');
-      showHomeWeather();
+      showHomePlace();
       globe.demoGlobe('dayside');
       return DEMO_GLOBE_SECONDS;
     };
     const homeScene = (): number => {
       show('region');
-      showHomeWeather();
+      showHomePlace();
       globe.demoRegion();
       return DEMO_HOME_SECONDS;
     };
-    return weather.hasHome() ? [globeScene, homeScene] : [globeScene];
+    return places.hasHome() ? [globeScene, homeScene] : [globeScene];
   }
 
-  // 次の都市へ移って旋回する。左上のパネルは、移り始めたときから行き先の都市の天気にする
+  // 次の都市へ移って旋回する。左上の地名は、移り始めたときから行き先の都市にする
   function leg(): (() => number)[] {
     const from = globe.demoCenter();
     const { place, way } = pickDemoLeg(from, globe.sunLonLat(), recent, lastWay);
     lastWay = way;
     const head = (): void => {
       globe.setMarker(place);
-      showCity(place);
+      places.showCity(place);
     };
     if (way === 'globe') {
       return [
@@ -154,7 +129,7 @@ export function initDemo(
     start.setAttribute('aria-pressed', 'false');
     start.setAttribute('aria-label', 'デモを再生');
     start.title = 'デモを再生';
-    showHomeWeather();
+    showHomePlace();
     hint.hidden = true;
     globe.setDemoMotion(false);
     modes.apply(mode);
@@ -173,7 +148,7 @@ export function initDemo(
   function onInput(event: Event): void {
     if (event instanceof KeyboardEvent && ['F12', 'F11', '?'].includes(event.key)) return;
     const target = event.target instanceof Element ? event.target : null;
-    if (target?.closest('#panels, #detail-panel, #screenshot-toast, #music-toggle, #music-popup, #open-help, #key-help')) return;
+    if (target?.closest('#panels, #screenshot-toast, #music-toggle, #music-popup, #open-help, #key-help')) return;
     // デモのボタンを左ボタンで押して止めたときは、続く click で再開しない。
     // ホイールや右ボタンでは click が続かないので、印を残さない (残すと次の click が効かない)
     if (target?.closest('#start-demo') && event instanceof PointerEvent && event.button === 0) {
@@ -197,7 +172,7 @@ export function initDemo(
       return;
     }
     if (restore) return;
-    weather.backToNow();
+    places.backToNow();
     restore = { mode: modes.get(), view: views.get() };
     steps = [];
     legs = 0;

@@ -16,12 +16,6 @@
   --accent: #e6e6e6; /* UI はグレーだけでまとめ、選んでいるものは明るさで見分ける */
   --warn: #f2c56b;
   --icon-sun: #ffc857;
-  --icon-moon: #dfe6f5;
-  --icon-cloud: #aebbd0;
-  --icon-rain: #6db4ff;
-  --icon-snow: #e8f2ff;
-  --icon-bolt: #ffd84d;
-  --icon-fog: #8795a9;
   /* 設定で選んだフォント (ui-font.ts)。入っていなければ游ゴシック UI になる */
   --ui-font: 'Noto Sans JP';
   font-family: var(--ui-font), 'Yu Gothic UI', system-ui, -apple-system, 'Hiragino Sans', sans-serif;
@@ -132,7 +126,6 @@ a:hover {
 #camera-style,
 #display-toggle,
 #time-panel,
-#detail-panel,
 #view-hint,
 #view-status,
 #bookmark-status,
@@ -142,7 +135,6 @@ a:hover {
 #weather-status,
 #camera-panel,
 #tour-panel,
-.forecast-panel,
 #layer-info,
 #population-legend,
 #screenshot-toast,
@@ -155,7 +147,6 @@ a:hover {
 
 #clock,
 #time-panel,
-#detail-panel,
 #mode-switch,
 #view-switch,
 #camera-style,
@@ -165,7 +156,6 @@ a:hover {
 #weather-status,
 #camera-panel,
 #tour-panel,
-.forecast-panel,
 #layer-info,
 #music-popup,
 #settings::before,
@@ -1067,7 +1057,7 @@ body.solar #tour-panel {
 }
 
 /* 地点が未設定のときは、中身のない枠を出さない */
-#clock:has(#clock-place[hidden]):has(#clock-weather[hidden]) {
+#clock:has(#clock-place[hidden]) {
   display: none;
 }
 
@@ -1080,9 +1070,7 @@ body.solar #tour-panel {
   white-space: nowrap;
 }
 
-#clock-place[hidden],
-#clock-weather[hidden],
-#clock-details[hidden] {
+#clock-place[hidden] {
   display: none;
 }
 
@@ -1090,111 +1078,10 @@ body.solar #tour-panel {
   flex: none;
 }
 
-#clock-weather {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 2px;
-}
-
 /* 詳細のパネルは時刻のパネルと同じ幅にする。閉じたら見出しの幅まで縮める */
 #time-column {
   display: grid;
   gap: 8px;
-}
-
-#detail-panel {
-  padding: 6px 16px 10px;
-  background: var(--panel);
-  border-radius: 8px;
-}
-
-#detail-panel:has(#clock-details[hidden]) {
-  display: none;
-}
-
-#detail-panel:has(> .panel-fold:not([open])) {
-  justify-self: start;
-  padding-bottom: 6px;
-}
-
-#clock-details {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.detail-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  margin: 0;
-}
-
-.detail-row + .detail-row {
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
-}
-
-.detail-row > div {
-  display: grid;
-  grid-template-columns: auto auto;
-  justify-content: start;
-  align-items: center;
-  column-gap: 6px;
-}
-
-.detail-row svg,
-.detail-row span {
-  grid-row: span 2;
-  display: block;
-}
-
-.detail-row dd {
-  grid-row: 1;
-  grid-column: 2;
-  margin: 0;
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.detail-row dt {
-  grid-row: 2;
-  grid-column: 2;
-  color: var(--text-2);
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.sun-icon {
-  fill: none;
-  stroke: var(--icon-sun);
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.detail-icon {
-  fill: none;
-  stroke: var(--text-2);
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-#clock-icon {
-  flex: none;
-  height: 84px;
-}
-
-#clock-temperature {
-  font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
-  font-size: 80px;
-  font-weight: 100;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.15;
-  white-space: nowrap;
 }
 
 /* ------------------------------------------------ ニュースパネル */
@@ -1314,20 +1201,6 @@ body.recording-hide-cursor * {
   cursor: none !important;
 }
 
-/* 凡例の上、下の中央に出す */
-#demo-caption {
-  position: fixed;
-  left: 50%;
-  bottom: 92px;
-  font-size: 32px;
-  font-weight: 200;
-  white-space: nowrap;
-  transform: translateX(-50%);
-  pointer-events: none;
-  text-shadow: 0 1px 8px rgba(6, 6, 6, 0.9);
-}
-
-
 /* 地球を画面の中央に置き、左右の空きにパネルを置く */
 #panels {
   display: contents;
@@ -1370,21 +1243,6 @@ body.recording-hide-cursor * {
   color: var(--warn);
 }
 
-#forecasts {
-  position: fixed;
-  left: 16px;
-  bottom: 16px;
-  width: clamp(360px, 24vw, 460px); /* 地球に重ならない範囲で、広い画面では列に余裕を持たせる */
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  pointer-events: none; /* パネルのない隙間は、後ろの地球と都市のラベルへ通す */
-}
-
-#forecasts[hidden] {
-  display: none;
-}
-
 .panel-fold > summary {
   display: flex;
   align-items: center;
@@ -1424,13 +1282,6 @@ body.recording-hide-cursor * {
 
 .panel-fold[open] > summary::after {
   transform: translateY(2px) rotate(-135deg);
-}
-
-.forecast-panel {
-  padding: 10px 16px;
-  background: var(--panel);
-  border-radius: 8px;
-  pointer-events: auto;
 }
 
 /* 数字の桁で幅が揺れないよう、開いているときは幅を決めておく */
@@ -1659,158 +1510,14 @@ body.demo #tour-panel {
 }
 
 /* 設定で隠したパネル (main.ts の PANEL_VISIBILITY) */
-body.hide-hourly-panel .forecast-panel:has(> #fold-hourly),
-body.hide-weekly-panel .forecast-panel:has(> #fold-weekly),
-body.hide-details-panel #detail-panel,
+
 body.hide-camera-panel #camera-panel,
 body.hide-tour-panel #tour-panel {
   display: none;
 }
 
-.forecast-panel:has(> .panel-fold:not([open])) {
-  align-self: flex-start;
-}
-
 .panel-fold:not([open]) > summary {
   gap: 16px;
-}
-
-.weather-icon {
-  display: inline-block;
-  vertical-align: middle;
-  fill: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.icon-sun {
-  fill: var(--icon-sun);
-  stroke: var(--icon-sun);
-  stroke-width: 1.8;
-}
-
-.icon-moon {
-  fill: var(--icon-moon);
-}
-
-/* 太陽や月と重なっても輪郭が分かるよう、背景色の縁を付ける */
-.icon-cloud {
-  fill: var(--icon-cloud);
-  stroke: var(--panel-solid);
-  stroke-width: 1.2;
-}
-
-.icon-rain {
-  stroke: var(--icon-rain);
-  stroke-width: 2;
-}
-
-.icon-snow {
-  stroke: var(--icon-snow);
-  stroke-width: 1.5;
-}
-
-.icon-bolt {
-  fill: var(--icon-bolt);
-  stroke: var(--panel-solid);
-  stroke-width: 1;
-}
-
-.icon-fog {
-  stroke: var(--icon-fog);
-  stroke-width: 2;
-}
-
-.forecast-table {
-  width: 100%;
-  table-layout: fixed;
-  border-collapse: collapse;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-
-.forecast-table th {
-  width: 34px;
-  padding: 3px 0;
-  color: var(--text-3);
-  font-weight: 400;
-  text-align: left;
-}
-
-.forecast-table td {
-  padding: 3px 0;
-  text-align: right;
-  white-space: nowrap;
-}
-
-.hourly-table td {
-  padding: 2px 0;
-  text-align: center;
-}
-
-#hourly-temperature td {
-  font-size: 16px;
-}
-
-#hourly-line-cell {
-  height: 40px;
-  padding: 0;
-}
-
-.hourly-line {
-  display: block;
-  overflow: visible;
-}
-
-.hourly-line path {
-  fill: none;
-  stroke: var(--text);
-  stroke-width: 2;
-  stroke-linecap: round;
-}
-
-.hourly-line circle {
-  r: 4px;
-  fill: var(--text);
-  stroke: var(--panel-solid);
-  stroke-width: 2;
-}
-
-.hourly-line rect {
-  fill: transparent;
-}
-
-.hourly-line rect:hover + circle {
-  r: 5px;
-}
-
-#hourly-rain td {
-  color: var(--text-2);
-  font-size: 12px;
-}
-
-.rain-drop {
-  margin-right: 1px;
-  vertical-align: -2px;
-}
-
-/* 列に余裕があれば数字から離す。% は列の幅。最も狭い列 (約 41px) に「100%」が並ぶと 1px しか空けられない */
-#hourly-rain .rain-drop {
-  margin-right: clamp(1px, calc((100% - 41px) / 4 + 1px), 4px);
-}
-
-.forecast-table td.today {
-  font-weight: 600;
-}
-
-#hourly-time td,
-#weekly-day td,
-#weekly-low td {
-  color: var(--text-2);
-}
-
-#weekly-day td.today {
-  color: var(--text);
 }
 
 /* ------------------------------------------------ 地図の凡例 */
@@ -2596,35 +2303,6 @@ label[data-help] {
 
 /* 左下に置くと左上のパネルに重なる高さでは、右の列にまとめる。
    境目は詳細のパネルの開閉で変わるので、メディアクエリでは書けない (main.ts の syncPanelColumn) */
-/* 右の列にまとめるので、閉じたパネルも右端に寄せる */
-body.panels-right .forecast-panel:has(> .panel-fold:not([open])) {
-  align-self: flex-end;
-}
-
-/* 天気の知らせとカメラのパネルも、予報と同じ列に並べる */
-body.panels-right #right-stack {
-  display: contents;
-}
-
-body.panels-right #panels {
-  position: fixed;
-  top: 60px;
-  right: 16px;
-  bottom: calc(16px + var(--controls-space));
-  width: 360px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  overflow-y: auto;
-}
-
-body.panels-right #forecasts {
-  position: static;
-  flex: none;
-  width: auto;
-  max-height: none;
-  overflow: visible;
-}
 
 /* 狭い画面では下にまとめ、地球を残りの領域の中央に寄せる (main.ts の PANEL_OVERLAP_WIDTH) */
 @media (max-width: 900px) {
@@ -2660,18 +2338,7 @@ body.panels-right #forecasts {
     overflow-y: auto;
   }
 
-  #forecasts {
-    position: static;
-    flex: none;
-    width: auto;
-    max-height: none;
-    overflow: visible;
-  }
-
-  /* 詳細を開くと下端は約 387px */
-  body:not(.hide-details-panel):has(#fold-details[open]) #panels {
-    max-height: max(30vh, min(58vh, calc(100vh - 411px)));
-  }
+  
 
   #layer-info {
     display: none;

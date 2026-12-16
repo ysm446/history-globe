@@ -87,7 +87,7 @@ export interface InfoTarget {
   box: LabelBox; // 名前の画面上の範囲
   category?: string; // 範囲の種類 (Natural Earth の FEATURECLA)
   color?: string; // 見出しの色 (範囲は地球の上の名前と同じ色)
-  hint?: string; // 札の下に添える操作の案内 (都市は「クリックでこの都市の天気を表示」)
+  hint?: string; // 札の下に添える操作の案内 (都市は「クリックでこの都市へ移る」)
 }
 
 // 範囲の種類 (Natural Earth の FEATURECLA) の日本語

@@ -1,4 +1,4 @@
-// 地球儀の上に出す都市のラベル。クリックするとその都市の天気に切り替わる
+// 地球儀の上に出す都市のラベル。クリックするとその都市へ寄る
 import * as THREE from 'three';
 import { tierAtAltitude, type MapCity } from './cities';
 import type { DemoPlace } from './demo';
@@ -33,7 +33,7 @@ export class CityLabels {
       dot.className = 'city-dot';
       element.append(dot, place.name);
       // 説明は詳しい情報の札 (info-card.ts) に出すので、ツールチップ (title) は付けない
-      element.setAttribute('aria-label', `${place.name}の天気を表示`);
+      element.setAttribute('aria-label', `${place.name}へ移る`);
       element.addEventListener('click', () => onSelect(place));
       container.append(element);
       const label: CityLabel = {

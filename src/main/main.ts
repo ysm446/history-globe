@@ -262,13 +262,6 @@ const jsonPut = (body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
-// 過去の時刻を見ているときは at を付ける
-const atQuery = (at?: unknown): string => (at === undefined ? '' : `at=${encodeURIComponent(parsePastTime(at).toISOString())}`);
-
-ipcMain.handle('news:get', (_event, at?: unknown) => backendRequest(`/news?${atQuery(at)}`));
-ipcMain.handle('news:place', (_event, name: string, latitude: number, longitude: number, at?: unknown) =>
-  backendRequest(`/news/place?name=${encodeURIComponent(name)}&latitude=${latitude}&longitude=${longitude}&${atQuery(at)}`),
-);
 ipcMain.handle('settings:get', () => backendRequest('/settings'));
 ipcMain.handle('settings:set', (_event, settings: unknown) =>
   backendRequest('/settings', jsonPut(settings)),

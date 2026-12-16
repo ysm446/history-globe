@@ -1723,7 +1723,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
   function hoverTarget(terrain: ReturnType<typeof terrainLabels.pickAt>): InfoTarget | null {
     const city = cityLabels.hovered();
     if (city) {
-      return { kind: 'city', key: city.place.name, name: city.place.name, box: city.box, hint: 'クリックでこの都市の天気を表示' };
+      return { kind: 'city', key: city.place.name, name: city.place.name, box: city.box, hint: 'クリックでこの都市へ移る' };
     }
     const markerLabel = el('marker-label');
     if (markerHovered && markerShown && selectedCity && markerLabel.classList.contains('selectable')) {

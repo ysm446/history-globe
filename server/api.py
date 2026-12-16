@@ -2,7 +2,6 @@
 import os
 import sys
 import threading
-import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Literal
@@ -11,7 +10,7 @@ import httpx
 from fastapi import FastAPI, HTTPException, Path, Query
 from pydantic import BaseModel, Field
 
-from . import clouds, news, sources
+from . import clouds, sources
 from .config import DEFAULT_SETTINGS, delete_tour, load_settings, load_tours, put_tour, update_camera_bookmark, update_settings
 
 
@@ -63,9 +62,6 @@ class ModeUpdate(BaseModel):
 
 
 class PanelsUpdate(BaseModel):
-    hourly: bool
-    weekly: bool
-    details: bool
     camera: bool
     tours: bool = True  # ツアーのパネル。以前の画面から送られても受け付けるよう、省いたときは開いている
 
@@ -131,9 +127,6 @@ class GraphicsUpdate(BaseModel):
     lens_flare: bool
     wireframe: bool
     mcp_server: bool
-    show_hourly_panel: bool
-    show_weekly_panel: bool
-    show_details_panel: bool
     show_camera_panel: bool
     show_tour_panel: bool = True  # 以前の画面から送られても受け付けるよう、省いたときは出す
     show_heading_tape: bool = True  # 同上
@@ -242,98 +235,3 @@ def get_locations(q: str) -> list[dict]:
         return sources.search_locations(q)
     except httpx.HTTPError as e:
         raise HTTPException(502, str(e)) from e
-
-
-# 過去の時刻を見ているときの予報。1 回の応答に 4 日前からの全時刻が入っているので、時刻のスライダーを
-# 動かすたびに取り直さず、同じ地点の分をしばらく使い回す。今の天気 (at なし) は毎回取り直す
-PAST_FORECAST_TTL_SECONDS = 600
-PAST_FORECAST_KEEP = 8
-_past_forecasts: dict[tuple[float, float], tuple[float, dict]] = {}
-_past_forecasts_lock = threading.Lock()
-
-
-def _past_forecast(latitude: float, longitude: float) -> dict:
-    key = (latitude, longitude)
-    now = time.monotonic()
-    with _past_forecasts_lock:
-        cached = _past_forecasts.get(key)
-        if cached and now - cached[0] < PAST_FORECAST_TTL_SECONDS:
-            return cached[1]
-    forecast = sources.fetch_forecast(latitude, longitude, past=True)
-    with _past_forecasts_lock:
-        _past_forecasts[key] = (now, forecast)
-        while len(_past_forecasts) > PAST_FORECAST_KEEP:
-            del _past_forecasts[min(_past_forecasts, key=lambda k: _past_forecasts[k][0])]
-    return forecast
-
-
-def _fetch_forecast(latitude: float, longitude: float, at: datetime | None = None) -> dict:
-    try:
-        if at:
-            return _past_forecast(latitude, longitude)
-        return sources.fetch_forecast(latitude, longitude)
-    except (httpx.HTTPError, ValueError) as e:
-        raise HTTPException(502, f"天気データを取得できませんでした: {e}") from e
-
-
-@app.get("/news")
-def get_news(at: datetime | None = None) -> dict:
-    target = _past_time(at)
-    location = load_settings()["location"]
-    if not location:
-        raise HTTPException(409, "地点が設定されていません")
-    forecast = _fetch_forecast(location["latitude"], location["longitude"], target)
-    return _report(location, forecast, target)
-
-
-# デモで選ばれた都市の天気。設定は変えない
-@app.get("/news/place")
-def get_place_news(
-    name: str,
-    latitude: float = Query(ge=-90, le=90),
-    longitude: float = Query(ge=-180, le=180),
-    at: datetime | None = None,
-) -> dict:
-    target = _past_time(at)
-    location = {
-        "name": name,
-        "admin1": None,
-        "country": None,
-        "country_code": None,
-        "latitude": latitude,
-        "longitude": longitude,
-    }
-    forecast = _fetch_forecast(latitude, longitude, target)
-    return _report(location, forecast, target)
-
-
-def _report(location: dict, forecast: dict, at: datetime | None = None) -> dict:
-    current = forecast["current"]
-    real_now = datetime.fromisoformat(current["time"])
-    # 週間予報はいつの時刻を見ていても今の予報を出す
-    daily = news.daily_from_now(news.from_today(forecast["daily"], real_now), forecast["hourly"], real_now)
-    now = real_now
-    if at:
-        now = news.local_hour(at, forecast["utc_offset_seconds"])
-        current = news.past_current(forecast["hourly"], now)
-        if current is None:
-            raise HTTPException(502, "この時刻の天気データがありません")
-    return {
-        "location": location,
-        "utc_offset_seconds": forecast["utc_offset_seconds"],
-        "at": at.isoformat() if at else None,
-        "current": {
-            **news.weather_fields(current["weather_code"]),
-            "is_day": bool(current["is_day"]),
-            "temperature": current["temperature_2m"],
-            "apparent": current["apparent_temperature"],
-            "humidity": current["relative_humidity_2m"],
-            "wind_speed": current["wind_speed_10m"],
-            "wind_direction": news.wind_direction(current["wind_direction_10m"]),
-            "gust": current["wind_gusts_10m"],
-            "rain": news.rain_now(forecast["hourly"], now),
-            **news.sun_times(forecast["daily"], now),
-        },
-        "hourly": news.hourly_rows(forecast["hourly"], now),
-        "weekly": news.weekly_rows(daily),
-    }

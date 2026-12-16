@@ -113,9 +113,6 @@ class SettingsApiTest(unittest.TestCase):
         "lens_flare": False,
         "wireframe": True,
         "mcp_server": True,
-        "show_hourly_panel": False,
-        "show_weekly_panel": True,
-        "show_details_panel": False,
         "show_camera_panel": False,
         "show_tour_panel": False,
         "show_heading_tape": False,
@@ -234,26 +231,23 @@ class SettingsApiTest(unittest.TestCase):
         # カメラのパネルだけは既定で閉じている
         self.assertEqual(
             self.client.get("/settings").json()["panels"],
-            {"hourly": True, "weekly": True, "details": True, "camera": False, "tours": True},
+            {"camera": False, "tours": True},
         )
 
     def test_panels_are_saved(self):
-        panels = {"hourly": False, "weekly": False, "details": False, "camera": True, "tours": False}
+        panels = {"camera": True, "tours": False}
         self.assertEqual(self.client.put("/settings/panels", json=panels).status_code, 200)
         self.assertEqual(self.client.get("/settings").json()["panels"], panels)
 
     def test_invalid_panels_are_rejected(self):
-        self.assertEqual(self.client.put("/settings/panels", json={"hourly": True}).status_code, 422)
+        self.assertEqual(self.client.put("/settings/panels", json={"tours": True}).status_code, 422)
 
     def test_old_settings_file_gets_new_panels_defaults(self):
-        config.save_settings({"location": None, "panels": {"weekly": False}})
-        self.assertEqual(
-            self.client.get("/settings").json()["panels"],
-            {"hourly": True, "weekly": False, "details": True, "camera": False, "tours": True},
-        )
+        config.save_settings({"location": None, "panels": {"camera": True}})
+        self.assertEqual(self.client.get("/settings").json()["panels"], {"camera": True, "tours": True})
 
     def test_panels_without_tours_are_accepted(self):
-        panels = {"hourly": True, "weekly": True, "details": True, "camera": False}
+        panels = {"camera": False}
         self.assertEqual(self.client.put("/settings/panels", json=panels).status_code, 200)
         self.assertTrue(self.client.get("/settings").json()["panels"]["tours"])
 
@@ -355,131 +349,5 @@ class SettingsApiTest(unittest.TestCase):
         self.assertEqual(self.client.get("/settings").json()["mode"], "weather")
 
 
-
 if __name__ == "__main__":
     unittest.main()
-
-
-class PlaceNewsTest(unittest.TestCase):
-    FORECAST = {
-        "utc_offset_seconds": 14400,
-        "current": {
-            "time": "2026-11-02T20:15",
-            "temperature_2m": 28.4,
-            "apparent_temperature": 30.1,
-            "relative_humidity_2m": 60,
-            "precipitation": 0,
-            "weather_code": 0,
-            "is_day": 0,
-            "wind_speed_10m": 3.2,
-            "wind_direction_10m": 90,
-            "wind_gusts_10m": 6.0,
-        },
-        "hourly": {
-            "time": [f"2026-11-{2 + h // 24:02d}T{h % 24:02d}:00" for h in range(72)],
-            "temperature_2m": [25.0] * 72,
-            "precipitation_probability": [10] * 72,
-            "weather_code": [0] * 72,
-            "is_day": [1] * 72,
-        },
-        "daily": {
-            "time": [f"2026-11-{d:02d}" for d in range(2, 9)],
-            "weather_code": [0] * 7,
-            "temperature_2m_max": [30.0] * 7,
-            "temperature_2m_min": [22.0] * 7,
-            "precipitation_probability_max": [10] * 7,
-            "sunrise": ["2026-11-02T06:20"] * 7,
-            "sunset": ["2026-11-02T17:40"] * 7,
-        },
-    }
-
-    def setUp(self):
-        self.client = TestClient(api.app)
-        api._past_forecasts.clear()  # 過去の時刻の予報は使い回すので、前のテストの分を残さない
-
-    def test_returns_the_weather_of_the_city_without_changing_settings(self):
-        before = self.client.get("/settings").json()
-        with mock.patch.object(api.sources, "fetch_forecast", return_value=self.FORECAST) as fetch:
-            response = self.client.get("/news/place", params={"name": "ドバイ", "latitude": 25.2, "longitude": 55.3})
-        self.assertEqual(response.status_code, 200)
-        fetch.assert_called_once_with(25.2, 55.3)
-        report = response.json()
-        self.assertEqual(report["location"]["name"], "ドバイ")
-        self.assertEqual(report["utc_offset_seconds"], 14400)
-        self.assertEqual(report["current"]["sunrise"], "06:20")
-        self.assertEqual(self.client.get("/settings").json(), before)
-
-    PAST_HOURLY = {
-        **FORECAST["hourly"],
-        "apparent_temperature": [20.0] * 72,
-        "relative_humidity_2m": [55] * 72,
-        "wind_speed_10m": [4.0] * 72,
-        "wind_direction_10m": [180] * 72,
-        "wind_gusts_10m": [9.0] * 72,
-    }
-
-    def past_forecast(self):
-        # 前日の 2026-11-02 から始まる。現地時刻は 11-03 20:15
-        hourly = dict(self.PAST_HOURLY)
-        hourly["temperature_2m"] = [float(i) for i in range(72)]
-        daily = {key: list(values) for key, values in self.FORECAST["daily"].items()}
-        return {
-            **self.FORECAST,
-            "current": {**self.FORECAST["current"], "time": "2026-11-03T20:15"},
-            "hourly": hourly,
-            "daily": {**daily, "time": [f"2026-11-{d:02d}" for d in range(2, 9)]},
-        }
-
-    def get_past(self, at, forecast=None):
-        with mock.patch.object(api.sources, "fetch_forecast", return_value=forecast or self.past_forecast()) as fetch, mock.patch.object(
-            api, "_past_time", side_effect=lambda value: value
-        ):
-            response = self.client.get(
-                "/news/place", params={"name": "ドバイ", "latitude": 25.2, "longitude": 55.3, "at": at}
-            )
-        return response, fetch
-
-    def test_past_time_shows_the_values_of_that_hour(self):
-        # 2026-11-03T02:10Z は現地 (UTC+4) の 06:10 で、一番近い 1 時間は 06:00
-        response, fetch = self.get_past("2026-11-03T02:10:00Z")
-        self.assertEqual(response.status_code, 200)
-        fetch.assert_called_once_with(25.2, 55.3, past=True)
-        report = response.json()
-        self.assertEqual(report["current"]["temperature"], 30.0)  # 11-02 00:00 から 30 時間目
-        self.assertEqual(report["current"]["humidity"], 55)
-        self.assertEqual(report["hourly"][0]["time"], "9時")
-        self.assertIsNotNone(report["at"])
-
-    def test_past_forecast_is_reused_for_another_time_of_the_same_place(self):
-        # 1 回の応答に全時刻が入っているので、時刻を変えても取り直さない
-        self.get_past("2026-11-03T02:10:00Z")
-        response, fetch = self.get_past("2026-11-03T05:10:00Z")
-        self.assertEqual(response.status_code, 200)
-        fetch.assert_not_called()
-        self.assertEqual(response.json()["current"]["temperature"], 33.0)
-
-    def test_past_time_keeps_todays_weekly_forecast(self):
-        report = self.get_past("2026-11-03T02:10:00Z")[0].json()
-        self.assertEqual(report["weekly"][0]["label"], "今日")
-
-    def test_past_time_outside_the_forecast_is_an_error(self):
-        self.assertEqual(self.get_past("2026-10-01T02:10:00Z")[0].status_code, 502)
-
-    def test_future_and_too_old_times_are_rejected(self):
-        now = datetime.now(timezone.utc)
-        for at in (now + timedelta(hours=2), now - timedelta(hours=98)):
-            response = self.client.get("/news/place", params={"name": "x", "latitude": 0, "longitude": 0, "at": at.isoformat()})
-            self.assertEqual(response.status_code, 400)
-
-    def test_time_without_timezone_is_rejected(self):
-        response = self.client.get("/news/place", params={"name": "x", "latitude": 0, "longitude": 0, "at": "2026-11-03T02:10:00"})
-        self.assertEqual(response.status_code, 400)
-
-    def test_invalid_coordinates_are_rejected(self):
-        response = self.client.get("/news/place", params={"name": "x", "latitude": 95, "longitude": 0})
-        self.assertEqual(response.status_code, 422)
-
-    def test_failed_fetch_returns_an_error(self):
-        with mock.patch.object(api.sources, "fetch_forecast", side_effect=ValueError("bad")):
-            response = self.client.get("/news/place", params={"name": "x", "latitude": 0, "longitude": 0})
-        self.assertEqual(response.status_code, 502)

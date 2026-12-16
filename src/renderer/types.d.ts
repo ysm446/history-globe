@@ -80,9 +80,6 @@ interface GraphicsSettings {
   wireframe: boolean; // 動作確認用。地表のメッシュの上に黒い線を重ねる
   mcp_server: boolean; // Claude Code などからカメラやハイライトを動かす MCP サーバー (127.0.0.1 だけで待ち受け)
   // パネルを画面に出すか。開閉 (PanelSettings) とは別で、隠したパネルは見出しも出さない
-  show_hourly_panel: boolean;
-  show_weekly_panel: boolean;
-  show_details_panel: boolean;
   show_camera_panel: boolean;
   show_tour_panel: boolean;
   show_heading_tape: boolean; // 地域ビューで動いている間に出す上の方位テープ
@@ -92,10 +89,7 @@ interface GraphicsSettings {
 }
 
 interface PanelSettings {
-  hourly: boolean; // true で開いている
-  weekly: boolean;
-  details: boolean;
-  camera: boolean; // 右上のカメラのパネル。開いている間だけ計算する
+  camera: boolean; // 右上のカメラのパネル。true で開いている。開いている間だけ計算する
   tours: boolean; // 保存したツアーのパネル
 }
 
@@ -128,42 +122,6 @@ interface AppSettings {
   camera_bookmarks?: Record<string, CameraBookmark>; // キーは数字の文字 ("0"〜"9")
 }
 
-interface NewsReport {
-  location: WeatherLocation;
-  utc_offset_seconds: number;
-  at: string | null; // 過去の時刻を見ているときの時刻
-  current: {
-    weather: string;
-    icon: string;
-    is_day: boolean;
-    temperature: number;
-    apparent: number;
-    humidity: number;
-    wind_speed: number;
-    wind_direction: string;
-    gust: number;
-    rain: number | null; // 今の時間帯の降水確率
-    sunrise: string | null; // 地点の現地時刻の HH:MM。白夜や極夜では null
-    sunset: string | null;
-  };
-  hourly: Array<{
-    time: string;
-    temperature: number;
-    rain: number | null;
-    weather: string;
-    icon: string;
-    is_day: boolean;
-  }>;
-  weekly: Array<{
-    label: string;
-    weather: string;
-    icon: string;
-    high: number;
-    low: number;
-    rain: number | null;
-  }>;
-}
-
 interface Window {
   __historyGlobeDebug: { demoTimeScale: number; [key: string]: unknown }; // 動作検証用
   weatherApi: {
@@ -185,8 +143,6 @@ interface Window {
     // 地形の傾きの画像。1 画素 2 バイト (東向き、北向き) で 256×256。取得できないときは null
     getTerrainSlope(col: number, row: number): Promise<Uint8Array | null>;
     getEarthTile(layer: EarthTileSource, col: number, row: number): Promise<Uint8Array | null>; // 取得できないときは null
-    getNews(at?: string): Promise<NewsReport>;
-    getPlaceNews(name: string, latitude: number, longitude: number, at?: string): Promise<NewsReport>;
     getSettings(): Promise<AppSettings>;
     saveSettings(settings: AppSettings): Promise<AppSettings>;
     chooseAudioFile(): Promise<AppSettings | null>; // キャンセルしたときは null

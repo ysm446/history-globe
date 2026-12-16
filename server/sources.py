@@ -1,4 +1,4 @@
-"""外部データの取得(Open-Meteo、国土地理院)。"""
+"""地名検索(Open-Meteo、国土地理院)。"""
 import re
 import unicodedata
 
@@ -14,28 +14,6 @@ def _get_json(url: str, **params) -> dict | list:
     response = httpx.get(url, params=params, headers=HEADERS, timeout=TIMEOUT_SECONDS)
     response.raise_for_status()
     return response.json()
-
-
-def fetch_forecast(latitude: float, longitude: float, past: bool = False) -> dict:
-    """past を付けると 4 日前からの時間別予報も返し、現在の値と同じ項目を時間別でも返す。"""
-    hourly = "temperature_2m,precipitation_probability,weather_code,is_day"
-    extra = {}
-    if past:
-        hourly += ",apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m"
-        extra["past_days"] = 4  # 3 日前の 0 時から。地点と時計の時差がずれても足りるよう 1 日多く
-    return _get_json(
-        "https://api.open-meteo.com/v1/forecast",
-        latitude=latitude,
-        longitude=longitude,
-        timezone="auto",
-        wind_speed_unit="ms",
-        forecast_days=7,
-        current="temperature_2m,apparent_temperature,relative_humidity_2m,"
-        "weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m",
-        hourly=hourly,
-        daily="weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset",
-        **extra,
-    )
 
 
 def _search_gsi(query: str) -> list[dict]:

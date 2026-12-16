@@ -59,9 +59,6 @@ DEFAULT_SETTINGS = {
         "wireframe": False,  # 動作確認用。地表のメッシュの上に黒い線を重ねる
         "mcp_server": False,  # Claude Code などからカメラやハイライトを動かす MCP サーバー (127.0.0.1 だけ)
         # パネルを画面に出すか。開閉 (panels) とは別で、隠したパネルは見出しも出さない
-        "show_hourly_panel": True,
-        "show_weekly_panel": True,
-        "show_details_panel": True,
         "show_camera_panel": True,
         "show_tour_panel": True,
         "show_heading_tape": True,  # 地域ビューの上の方位テープ
@@ -70,7 +67,7 @@ DEFAULT_SETTINGS = {
         "recording_cursor": False,  # 録画にマウスポインタを入れる。オフのときは録画中のウィンドウでポインタを消す
     },
     # True で開いている。カメラのパネルは計器のようなものなので、既定では閉じておく
-    "panels": {"hourly": True, "weekly": True, "details": True, "camera": False, "tours": True},
+    "panels": {"camera": False, "tours": True},
     "audio_file": None,  # 設定画面で選んだ音源のパス
     "audio_volume": 0.5,  # スライダーの位置 (0〜1)
     # Ctrl+数字で保存したカメラの視点。キーは数字の文字 ("0"〜"9")。中身は api.py の CameraBookmark

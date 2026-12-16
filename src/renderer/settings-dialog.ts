@@ -160,7 +160,7 @@ export function initSettingsDialog(
     const { location } = settings;
     el('current-location').textContent = location
       ? `設定中の場所: ${[location.admin1, location.name].filter(Boolean).join(' ')}`
-      : '天気を表示する場所を検索して選んでください。';
+      : 'ホームにする場所を検索して選んでください。';
   }
 
   async function save(next: AppSettings): Promise<boolean> {
@@ -272,9 +272,6 @@ export function initSettingsDialog(
     mcp_server: el<HTMLInputElement>('mcp-server-toggle'),
     recording_cursor: el<HTMLInputElement>('recording-cursor-toggle'),
     depth_of_field: el<HTMLInputElement>('depth-of-field-toggle'),
-    show_hourly_panel: el<HTMLInputElement>('hourly-panel-toggle'),
-    show_weekly_panel: el<HTMLInputElement>('weekly-panel-toggle'),
-    show_details_panel: el<HTMLInputElement>('details-panel-toggle'),
     show_camera_panel: el<HTMLInputElement>('camera-panel-toggle'),
     show_tour_panel: el<HTMLInputElement>('tour-panel-toggle'),
   };

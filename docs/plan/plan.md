@@ -1,7 +1,7 @@
 # plan — 実装方針と優先順位
 
 作成日時: 2026-12-16 12:20
-更新日時: 2026-12-16 13:40
+更新日時: 2026-12-16 14:30
 
 下書き。目的は [goals.md](goals.md)、現在の状況は [progress.md](progress.md) を参照。
 
@@ -20,7 +20,7 @@
 ### 2. 天気の機能を削除する
 
 - 風の表示(完了): 風速モード、風の粒子(`particles.ts`、`gpu-particles.ts`)、風速の色の重ね(`overlay.ts`)、凡例。風のデータ(`wind.ts`、`wind-texture.ts`、GFS の風の取得)は雲を流すのに使うので残す。
-- 予報とニュース: `hourly-chart.ts`、`news-view.ts`、`server/news.py`、`server/api.py` の予報と `/news`。
+- 予報とニュース(完了): 左上の天気、詳細のパネル、24 時間と週間の予報、`server/news.py`、`server/api.py` の予報と `/news`。時計は `clock-view.ts` に残した。
 - 上記に対応するテスト、設定項目、表示メニュー、キー操作の案内。
 - 残すもの: 地球儀本体、地形、雲の描画、カメラ、ラベル、情報カード、ツアー、録画、MCP サーバー。
 
