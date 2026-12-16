@@ -40,7 +40,7 @@ class EventInfoTest(unittest.TestCase):
             "|combatant2={{flagicon|RUS1883}} [[ロシア帝国]]<ref>注</ref>\n|commander1=[[東郷平八郎]]\n"
             "|result=日本の勝利<br />艦隊の壊滅\n}}"
         )
-        self.assertEqual(build.battle_box(lead), {"groups": [["日本"], ["ロシア帝国"]], "result": "日本の勝利"})
+        self.assertEqual(build.battle_box(lead), {"groups": [["日本"], ["ロシア帝国"]], "result": "日本の勝利", "commanders": [["東郷平八郎"]]})
 
     def test_battle_box_lists_and_links(self):
         lead = "{{Battlebox|combatant1={{Plainlist|\n* [[徳川氏|徳川家康]]\n* {{仮リンク|福島軍|en|X}}\n}}|combatant2=[[石田三成]]<br>[[毛利氏]]}}"
@@ -49,6 +49,20 @@ class EventInfoTest(unittest.TestCase):
     def test_battle_box_gives_up_on_unknown_template(self):
         lead = "{{Battlebox|combatant1={{なぞの旗}}|combatant2=[[石田三成]]|result=引き分け}}"
         self.assertEqual(build.battle_box(lead), {"result": "引き分け"})
+
+    def test_battle_box_strength_and_casualties(self):
+        lead = (
+            "{{Battlebox|combatant1=[[フランス]]|combatant2=[[オーストリア]]\n"
+            "|commander1=[[ナポレオン・ボナパルト|ナポレオン]]\n|commander2=[[フランツ2世]]<br>[[クトゥーゾフ]]\n"
+            "|strength1=73,000人<ref>注</ref>\n|strength2=\n|strength3=5,000\n"
+            "|casualties1=戦死1,305人<br />負傷6,940人<br>捕虜573人<br>砲1門\n|casualties2=死傷者15,000人\n}}"
+        )
+        box = build.battle_box(lead)
+        self.assertEqual(box["commanders"], [["ナポレオン"], ["フランツ2世", "クトゥーゾフ"]])
+        # 書かれていない側は空のまま、番号をそろえる
+        self.assertEqual(box["strength"], ["73,000人", "", "5,000"])
+        # 損害は、はじめの 3 行まで
+        self.assertEqual(box["casualties"], ["戦死1,305人 / 負傷6,940人 / 捕虜573人", "死傷者15,000人"])
 
     def test_battle_box_needs_two_sides(self):
         self.assertEqual(build.battle_box("{{Battlebox|combatant1=[[徳川家康]]}}"), {})
@@ -65,6 +79,10 @@ class EventInfoTest(unittest.TestCase):
         self.assertLessEqual(set(info), ids)
         for entry in info.values():
             self.assertLessEqual(len(entry.get("summary", "")), build.SUMMARY_MAX)
+            for key in ("strength", "casualties"):
+                for value in entry.get(key, []):
+                    self.assertLessEqual(len(value), build.STAT_MAX)
+        self.assertGreater(sum("strength" in entry for entry in info.values()), 1000)
 
 
 if __name__ == "__main__":

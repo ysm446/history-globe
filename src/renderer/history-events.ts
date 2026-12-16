@@ -22,13 +22,25 @@ export interface EventInfo {
   sides?: string[]; // 参加した勢力 (Wikidata。どちらの側かは分からない)
   groups?: string[][]; // 交戦した勢力を、側ごとに分けたもの (日本語版 Wikipedia の記事の情報欄)
   result?: string; // 結果
+  // 側ごとの指揮官、兵力、損害 (同じ情報欄から。側の番号の順で、書かれていない側は空)
+  commanders?: string[][];
+  strength?: string[];
+  casualties?: string[];
 }
 
-// 札に並べる、交戦した勢力と結果。側ごとに分かれていれば「陣営 1」「陣営 2」…、なければまとめて 1 行
+// 札に並べる、交戦した勢力と結果。側ごとに分かれていれば「陣営 1」「陣営 2」…、なければまとめて 1 行。
+// 指揮官、兵力、損害があれば、側ごとに陣営のすぐ下に並べる
 export function sideFacts(info: EventInfo | undefined, together: string): [string, string][] {
   const facts: [string, string][] = [];
-  if (info?.groups) info.groups.forEach((group, index) => facts.push([`陣営 ${index + 1}`, group.join('、')]));
-  else if (info?.sides) facts.push([together, info.sides.join('、')]);
+  if (!info?.groups && info?.sides) facts.push([together, info.sides.join('、')]);
+  const count = Math.max(info?.groups?.length ?? 0, info?.commanders?.length ?? 0, info?.strength?.length ?? 0, info?.casualties?.length ?? 0);
+  for (let index = 0; index < count; index++) {
+    const number = index + 1;
+    if (info?.groups?.[index]) facts.push([`陣営 ${number}`, info.groups[index].join('、')]);
+    if (info?.commanders?.[index]?.length) facts.push([`指揮官 ${number}`, info.commanders[index].join('、')]);
+    if (info?.strength?.[index]) facts.push([`兵力 ${number}`, info.strength[index]]);
+    if (info?.casualties?.[index]) facts.push([`損害 ${number}`, info.casualties[index]]);
+  }
   if (info?.result) facts.push(['結果', info.result]);
   return facts;
 }

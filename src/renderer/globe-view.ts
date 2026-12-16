@@ -664,7 +664,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
       const shown = names.slice(0, WAR_NAMES_SHOWN);
       if (shown.length > 0) facts.push(['参加した国', shown.join('、') + (names.length > shown.length ? ` ほか ${names.length - shown.length}` : '')]);
     }
-    if (info?.groups || info?.result) facts.push(...sideFacts({ groups: info.groups, result: info.result }, ''));
+    if (info) facts.push(...sideFacts({ ...info, sides: undefined }, ''));
     if (info?.places) facts.push(['場所', info.places.slice(0, EVENT_NAMES_SHOWN).join('、')]);
     if (info?.parts) facts.push(['属する戦い', info.parts.slice(0, EVENT_NAMES_SHOWN).join('、')]);
     return { facts, summary: info?.summary ?? info?.desc };

@@ -37,6 +37,9 @@ SUMMARY_MAX = 200  # 説明の最大の文字数
 GROUP_MAX = 6  # 交戦勢力の 1 つの側に並べる数
 NAME_MAX = 30  # 交戦勢力の名前の最大の文字数
 RESULT_MAX = 60  # 結果の最大の文字数
+COMMANDER_MAX = 4  # 1 つの側に並べる指揮官の数
+STAT_LINES = 3  # 兵力と損害は、情報欄のはじめの 3 行まで
+STAT_MAX = 70  # 兵力と損害の最大の文字数
 LIST_MAX = 8  # 場所、属する戦争、参加した勢力は、それぞれここまで
 SEPARATOR = "|"
 FACT_QUERY = """
@@ -273,7 +276,10 @@ def clean_lines(value: str) -> list[str] | None:
 
 
 def battle_box(lead: str) -> dict:
-    """記事の最初の節の情報欄から、交戦勢力 (側ごと) と結果を取る。2 つ以上の側が読めたときだけ groups を入れる。"""
+    """記事の最初の節の情報欄から、交戦勢力 (側ごと)、結果、側ごとの指揮官、兵力、損害を取る。
+
+    2 つ以上の側が読めたときだけ groups を入れる。commanders、strength、casualties は側の番号の順 (書かれていない側は空)。
+    """
     out: dict = {}
     groups = []
     for number in ("1", "2", "3"):
@@ -291,6 +297,21 @@ def battle_box(lead: str) -> dict:
     result = clean_lines(template_value(lead, "result")) or []
     if result:
         out["result"] = result[0] if len(result[0]) <= RESULT_MAX else result[0][: RESULT_MAX - 1] + "…"
+    # 指揮官、兵力、損害。側の番号の順に並べ、書かれていない側は空にする (後ろの空は落とす)
+    per_side = {name: [clean_lines(template_value(lead, f"{name}{number}")) or [] for number in ("1", "2", "3")] for name in ("commander", "strength", "casualties")}
+    commanders = [lines[:COMMANDER_MAX] for lines in per_side["commander"]]
+    stats = {}
+    for key, name in (("strength", "strength"), ("casualties", "casualties")):
+        values = []
+        for lines in per_side[name]:
+            text = " / ".join(lines[:STAT_LINES])
+            values.append(text if len(text) <= STAT_MAX else text[: STAT_MAX - 1] + "…")
+        stats[key] = values
+    for key, values in (("commanders", commanders), *stats.items()):
+        while values and not values[-1]:
+            values.pop()
+        if values:
+            out[key] = values
     return out
 
 
