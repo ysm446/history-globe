@@ -516,8 +516,9 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
   let territoryMap = false; // 勢力図の表示 (色面を不透明にし、雲を出さない)
   let territoryLayer: TerritoryLayer | null = null;
   let territoryLoading: Promise<void> | null = null;
-  let territoryNamesTimer = 0;
-  const TERRITORY_NAMES_DELAY_MS = 120; // 年を動かしている間は、名前を置き直さない
+  let territoryNamesAt = 0; // 名前を最後に置き直した時刻 (ms)
+  let territoryNamesStale = false;
+  const TERRITORY_NAMES_INTERVAL_MS = 300; // 年を動かしている間、名前を置き直す間隔
   const TERRITORY_OPACITY = 0.6;
   const TERRITORY_MAP_OPACITY = 1.35;
 
@@ -528,13 +529,6 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
   // カメラの高さ (レンズの分を換算、地球の半径が 1)。これより高ければまとめ、低ければ分ける。間は混ぜる
   const TERRITORY_MERGE_ALTITUDE = 1.5;
   const TERRITORY_SPLIT_ALTITUDE = 0.9;
-
-  function scheduleTerritoryNames(): void {
-    window.clearTimeout(territoryNamesTimer);
-    territoryNamesTimer = window.setTimeout(() => {
-      if (territoryLayer) territoryLabels.setNames(territoryLayer.names(territoryNamesView));
-    }, TERRITORY_NAMES_DELAY_MS);
-  }
 
   function showHistoryYear(): void {
     if (historyYear === null || !territoryLayer) return;
@@ -554,14 +548,17 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
       const step = Math.min(1, dt * 3);
       territorySplit += (goal - territorySplit) * step;
       if (Math.abs(goal - territorySplit) < 0.01) territorySplit = goal;
-      let baked = false;
-      if (territorySplit < 1) baked = territoryLayer.prepare('merged') || baked;
-      if (territorySplit > 0) baked = territoryLayer.prepare('split') || baked;
-      earth.setTerritorySplit(territorySplit);
+      const changed = territoryLayer.update(dt, territorySplit);
+      earth.setTerritoryTexture(territoryLayer.texture);
       const view: TerritoryView = territorySplit > 0.5 ? 'split' : 'merged';
-      if (baked || view !== territoryNamesView) {
-        territoryNamesView = view;
-        scheduleTerritoryNames();
+      if (changed || view !== territoryNamesView) territoryNamesStale = true;
+      territoryNamesView = view;
+      // 年送りの再生の間も、間を置いて名前を置き直す
+      const now = performance.now();
+      if (territoryNamesStale && now - territoryNamesAt >= TERRITORY_NAMES_INTERVAL_MS) {
+        territoryNamesStale = false;
+        territoryNamesAt = now;
+        territoryLabels.setNames(territoryLayer.names(view));
       }
     }
     earth.updateTerritory(dt);
@@ -572,7 +569,6 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     const { document: source, points } = await window.weatherApi.loadHistory();
     const data = new Territories(source, new Int16Array(points.slice().buffer));
     territoryLayer = new TerritoryLayer(data, renderer);
-    earth.setTerritoryTextures(territoryLayer.texture('merged'), territoryLayer.texture('split'));
     showHistoryYear();
   }
 

@@ -140,3 +140,14 @@ export function displayHue(hue: number): number {
   }
   return 0;
 }
+
+// HSL (色相は度、彩度と明るさは 0〜1) を、0〜1 の RGB にする
+export function hslToRgb(hue: number, saturation: number, lightness: number): [number, number, number] {
+  const h = (((hue % 360) + 360) % 360) / 30;
+  const a = saturation * Math.min(lightness, 1 - lightness);
+  const channel = (n: number): number => {
+    const k = (n + h) % 12;
+    return lightness - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+  };
+  return [channel(0), channel(8), channel(4)];
+}

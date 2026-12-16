@@ -142,9 +142,11 @@
       <div id="year-control">
         <div id="year-head">
           <button id="territory-grouping" type="button" title="帝国などを、全体でまとめて 1 色にするか、構成する国ごとに分けるか。自動は、引いているとまとめ、寄ると分ける">帝国: 自動</button>
-          <button id="year-prev" type="button" aria-label="1 年前へ" title="1 年前へ">◀</button>
+          <button id="year-prev" type="button" aria-label="1 年前へ" title="1 年前へ">‹</button>
           <output id="year-label" for="year-slider">現代</output>
-          <button id="year-next" type="button" aria-label="1 年後へ" title="1 年後へ">▶</button>
+          <button id="year-next" type="button" aria-label="1 年後へ" title="1 年後へ">›</button>
+          <button id="year-play" type="button" aria-pressed="false" title="年を自動で進める。現代まで進むと止まる">▶ 再生</button>
+          <button id="year-speed" type="button" title="年を進める速さ">×1</button>
           <button id="territory-map" type="button" aria-pressed="false" title="領土を不透明な色面で見せ、雲を隠す">勢力図</button>
         </div>
         <div class="range-row"><input id="year-slider" type="range" aria-label="年" /></div>

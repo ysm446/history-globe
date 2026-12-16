@@ -18,6 +18,9 @@ const LARGE_AREA = 3_000_000; // これ以上は大きな字
 const MEDIUM_AREA = 400_000;
 
 interface TerritoryLabel extends ScreenLabel {
+  key: number;
+  name: string;
+  size: string; // 字の大きさのクラス (' large'、' medium'、'')
   area: number;
   world: THREE.Vector3;
 }
@@ -37,16 +40,33 @@ export class TerritoryLabels {
   }
 
   // 広い国から順に渡す (先に渡したものを優先して置く)
+  // 前から出ている国の名前は要素を使い回し、年送りの間に名前がちらつかないようにする
   setNames(names: readonly TerritoryName[]): void {
-    this.container.replaceChildren();
+    const previous = new Map(this.labels.map((label) => [label.key, label]));
     this.labels = names.map((entry) => {
-      const element = document.createElement('span');
       const size = entry.area >= LARGE_AREA ? ' large' : entry.area >= MEDIUM_AREA ? ' medium' : '';
+      const kept = previous.get(entry.key);
+      if (kept && kept.name === entry.name) {
+        previous.delete(entry.key);
+        kept.area = entry.area;
+        kept.world = lonLatToVector3(entry.lon, entry.lat, this.radius);
+        if (kept.size !== size) {
+          kept.size = size;
+          kept.element.classList.remove('large', 'medium');
+          if (size) kept.element.classList.add(size.trim());
+          kept.width = 0; // 字の大きさが変わったので、測り直す
+        }
+        return kept;
+      }
+      const element = document.createElement('span');
       element.className = `territory-label off${size}`;
       element.textContent = entry.name;
       this.container.append(element);
       return {
         element,
+        key: entry.key,
+        name: entry.name,
+        size,
         area: entry.area,
         world: lonLatToVector3(entry.lon, entry.lat, this.radius),
         width: 0,
@@ -58,6 +78,7 @@ export class TerritoryLabels {
         farSince: 0,
       };
     });
+    for (const gone of previous.values()) gone.element.remove();
   }
 
   shownBoxes(): LabelBox[] {

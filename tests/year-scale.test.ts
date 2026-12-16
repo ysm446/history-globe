@@ -41,3 +41,10 @@ test('街明かりは電灯が広まる前は出さず、現代で元の明る�
   assert.equal(cityLightsAt(2000), 1);
   assert.equal(cityLightsAt(2024), 1);
 });
+
+test('再生は速さに比例して進み、右端で止まる', async () => {
+  const { PLAY_SECONDS, playedPosition } = await import('../src/renderer/year-scale.ts');
+  assert.ok(Math.abs(playedPosition(0, PLAY_SECONDS / 2, 1) - 0.5) < 1e-9);
+  assert.ok(Math.abs(playedPosition(0.2, PLAY_SECONDS / 10, 2) - 0.4) < 1e-9);
+  assert.equal(playedPosition(0.99, 60, 4), 1);
+});

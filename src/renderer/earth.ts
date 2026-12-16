@@ -124,9 +124,7 @@ uniform float uCityGlow;
 uniform sampler2D uGlowMap;
 uniform sampler2D uPopulation;
 uniform float uPopulationAmount;
-uniform sampler2D uTerritory; // その年の領土 (territory-layer.ts)。色面は半透明、縁の線は不透明で焼いてある。帝国などは全体を 1 色でまとめたもの
-uniform sampler2D uTerritorySplit; // 同じ年の、構成する国ごとに分けたもの
-uniform float uTerritorySplitAmount; // 分けたほうを見せる割合 (0〜1)
+uniform sampler2D uTerritory; // その年の領土 (territory-layer.ts)。色面は半透明、縁の線は不透明。色は sRGB の値のまま、濃さを掛けてある
 uniform float uModernLights; // 今の街明かりを出す割合 (0〜1)。電灯のない時代を見ている間は消す
 uniform float uTerritoryAmount; // 現れ具合 (0〜1)
 uniform float uTerritoryOpacity; // 色面の濃さ。1 を超えると色面も不透明になる (勢力図の表示)
@@ -304,10 +302,8 @@ void main() {
 
   // 領土の色。陸にだけ重ね、粗い領土の形を海岸線で切りそろえる。大気より下に置き、昼夜の陰も受ける
   if (uTerritoryAmount > 0.0) {
-    vec4 territory;
-    if (uTerritorySplitAmount <= 0.0) territory = texture2D(uTerritory, vUv);
-    else if (uTerritorySplitAmount >= 1.0) territory = texture2D(uTerritorySplit, vUv);
-    else territory = mix(texture2D(uTerritory, vUv), texture2D(uTerritorySplit, vUv), uTerritorySplitAmount);
+    vec4 territory = texture2D(uTerritory, vUv);
+    territory.rgb = pow(territory.rgb / max(territory.a, 0.001), vec3(2.2));
     float land = 1.0 - smoothstep(0.25, 0.55, waterMask);
     vec3 flatColor = territory.rgb * (0.16 + 0.84 * light);
     color = mix(color, flatColor, min(1.0, territory.a * uTerritoryOpacity) * land * uTerritoryAmount);
@@ -521,8 +517,6 @@ export class RealisticEarth {
         uPopulation: { value: null },
         uPopulationAmount: { value: 0 },
         uTerritory: { value: null },
-        uTerritorySplit: { value: null },
-        uTerritorySplitAmount: { value: 0 },
         uModernLights: { value: 1 },
         uTerritoryAmount: { value: 0 },
         uTerritoryOpacity: { value: 0.6 },
@@ -786,15 +780,9 @@ export class RealisticEarth {
     this.material.uniforms.uPopulationAmount.value = easeInOut(this.populationFade);
   }
 
-  // merged は帝国などの全体を 1 色でまとめた画像、split は構成する国ごとに分けた画像
-  setTerritoryTextures(merged: THREE.Texture, split: THREE.Texture): void {
-    this.material.uniforms.uTerritory.value = merged;
-    this.material.uniforms.uTerritorySplit.value = split;
-  }
-
-  // 分けたほうを見せる割合 (0〜1)
-  setTerritorySplit(amount: number): void {
-    this.material.uniforms.uTerritorySplitAmount.value = amount;
+  // 年が変わるとテクスチャが替わるので、毎フレーム渡す
+  setTerritoryTexture(texture: THREE.Texture): void {
+    this.material.uniforms.uTerritory.value = texture;
   }
 
   // 今の街明かりを出す割合 (0〜1)。切り替えるとなめらかに変わる
