@@ -125,9 +125,17 @@ interface AppSettings {
   cloud_set?: string | null; // 表示する雲のセットの id。null は一覧の最初のセット
   graphics?: GraphicsSettings;
   panels?: PanelSettings;
-  audio_file?: string | null; // 設定画面で選んだ音源のパス
+  audio_file?: string | null; // 設定画面で選んだ曲の、assets/bgm/ の中のファイル名 (以前の設定は絶対パス)
   audio_volume?: number; // スライダーの位置 (0〜1)
   camera_bookmarks?: Record<string, CameraBookmark>; // キーは数字の文字 ("0"〜"9")
+}
+
+// assets/bgm/ の曲 (メインプロセスの bgm.ts の BgmTrack)
+interface AudioTrack {
+  file: string;
+  title: string;
+  duration: number | null; // 秒
+  style: string | null; // 曲調の説明
 }
 
 interface Window {
@@ -160,7 +168,8 @@ interface Window {
     getEarthTile(layer: EarthTileSource, col: number, row: number): Promise<Uint8Array | null>; // 取得できないときは null
     getSettings(): Promise<AppSettings>;
     saveSettings(settings: AppSettings): Promise<AppSettings>;
-    chooseAudioFile(): Promise<AppSettings | null>; // キャンセルしたときは null
+    listAudioTracks(): Promise<AudioTrack[]>; // assets/bgm/ の曲
+    selectAudioTrack(file: string): Promise<AppSettings>;
     clearAudioFile(): Promise<AppSettings>;
     setAudioVolume(volume: number): Promise<AppSettings>;
     searchLocations(query: string): Promise<WeatherLocation[]>;

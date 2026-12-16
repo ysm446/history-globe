@@ -543,12 +543,8 @@
       </section>
 
       <section id="panel-music" role="tabpanel" aria-labelledby="tab-music" hidden>
-        <p id="audio-file-name" class="settings-help"></p>
-        <div class="field-row audio-file-buttons">
-          <button id="audio-choose" type="button">音源ファイルを選ぶ</button>
-          <button id="audio-clear" type="button">外す</button>
-        </div>
-        <p class="settings-help">右上の音楽のボタンで再生と停止を切り替え、ボタンにカーソルを合わせると出る縦のバーで音量を変えられます。起動しただけでは鳴らしません。</p>
+        <ul id="audio-tracks" role="radiogroup" aria-label="再生する曲"></ul>
+        <p class="settings-help">曲は assets/bgm/ フォルダに置いたものから選びます。右上の音楽のボタンで再生と停止を切り替え、ボタンにカーソルを合わせると出る縦のバーで音量を変えられます。起動しただけでは鳴らしません。</p>
         <p id="audio-status" class="settings-help" role="status"></p>
       </section>
 

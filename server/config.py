@@ -73,7 +73,7 @@ DEFAULT_SETTINGS = {
     },
     # True で開いている。カメラのパネルは計器のようなものなので、既定では閉じておく
     "panels": {"camera": False, "tours": True},
-    "audio_file": None,  # 設定画面で選んだ音源のパス
+    "audio_file": None,  # 設定画面で選んだ曲の、assets/bgm/ の中のファイル名 (以前の設定は絶対パス)
     "audio_volume": 0.5,  # スライダーの位置 (0〜1)
     # Ctrl+数字で保存したカメラの視点。キーは数字の文字 ("0"〜"9")。中身は api.py の CameraBookmark
     "camera_bookmarks": {},

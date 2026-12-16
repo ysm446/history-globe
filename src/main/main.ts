@@ -1,9 +1,10 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, protocol, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, protocol, shell } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
+import { bgmPath, listBgm } from './bgm';
 import { parseByteRange } from './byte-range';
 import { CloudStock, type CloudSetMeta } from './cloud-stock';
 import { nearestStepStamp, parsePastTime } from './gfs-time';
@@ -18,7 +19,6 @@ const GFS_MAX_AGE_MS = 3 * 3600_000; // GFS 1.0° は 3 時間刻み
 const GFS_FETCH_TIMEOUT_MS = 30_000;
 const PAST_KEEP_MS = 5 * 24 * 3600_000; // 見られるのは 3 日前の 0 時 (最長 96 時間前) まで。それより古いものは使わない
 const AUDIO_SCHEME = 'weather-audio';
-const AUDIO_EXTENSIONS = ['mp3', 'm4a', 'aac', 'ogg', 'opus', 'wav', 'flac'];
 
 // 音源を少しずつ読むための読み込み口。app の準備ができる前に登録する必要がある。
 // 録画で音を Web Audio に通すため、画面 (file://) からの CORS の読み込みを受け付ける
@@ -27,6 +27,11 @@ protocol.registerSchemesAsPrivileged([{ scheme: AUDIO_SCHEME, privileges: { stan
 // 動作検証時に実際の設定を汚さないよう、環境変数で差し替えられる
 function dataDir(): string {
   return process.env.HISTORY_GLOBE_DATA_DIR || path.join(app.getAppPath(), 'data');
+}
+
+// 音楽の曲を置くフォルダ
+function bgmDir(): string {
+  return path.join(app.getAppPath(), 'assets', 'bgm');
 }
 
 async function readJson(filePath: string): Promise<unknown> {
@@ -281,18 +286,12 @@ ipcMain.handle('vram:watch', (event, enabled: boolean) => {
     if (!sender.isDestroyed()) sender.send('vram:usage', bytes);
   });
 });
-// パスを決めるのはメインプロセスのダイアログだけにする。画面から任意のファイルを読めないように
-ipcMain.handle('audio:choose', async (event) => {
-  const options: Electron.OpenDialogOptions = {
-    title: '音源ファイルを選ぶ',
-    defaultPath: path.join(app.getAppPath(), 'assets', 'bgm'),
-    properties: ['openFile'],
-    filters: [{ name: '音声ファイル', extensions: AUDIO_EXTENSIONS }],
-  };
-  const win = BrowserWindow.fromWebContents(event.sender);
-  const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
-  if (result.canceled || result.filePaths.length === 0) return null;
-  return backendRequest('/settings/audio-file', jsonPut({ file: result.filePaths[0] }));
+// 曲は assets/bgm/ の中からだけ選ぶ。画面から任意のファイルを読めないように、一覧にあるファイル名だけを受け付ける
+ipcMain.handle('audio:list', () => listBgm(bgmDir()));
+ipcMain.handle('audio:select', async (_event, file: string) => {
+  const tracks = await listBgm(bgmDir());
+  if (!tracks.some((track) => track.file === file)) throw new Error('その曲は assets/bgm/ にありません');
+  return backendRequest('/settings/audio-file', jsonPut({ file }));
 });
 ipcMain.handle('audio:clear', () => backendRequest('/settings/audio-file', jsonPut({ file: null })));
 ipcMain.handle('audio:volume', (_event, volume: number) =>
@@ -410,9 +409,10 @@ function createWindow(): void {
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   initRecording(dataDir());
-  // URL によらず、設定で選んだ音源だけを返す
+  // URL によらず、設定で選んだ曲だけを返す
   protocol.handle(AUDIO_SCHEME, async (request) => {
-    const { audio_file: file } = (await backendRequest('/settings')) as { audio_file: string | null };
+    const { audio_file: setting } = (await backendRequest('/settings')) as { audio_file: string | null };
+    const file = bgmPath(bgmDir(), setting);
     return file ? audioResponse(file, request.headers.get('range')) : new Response(null, { status: 404 });
   });
   // 失敗は最初の API 呼び出しで画面に表示する

@@ -210,27 +210,70 @@ export function initSettingsDialog(
     }
   });
 
-  function showAudioFile(): void {
-    const file = settings.audio_file ?? null;
-    el('audio-file-name').textContent = file ? `現在の音源: ${audioFileName(file)}` : '音源は選ばれていません。';
-    el<HTMLButtonElement>('audio-clear').disabled = !file;
+  // assets/bgm/ の曲の一覧。先頭は「鳴らさない」。開くたびに読み直すので、フォルダに足した曲がすぐ出る
+  const audioStatus = el('audio-status');
+  let audioTracks: AudioTrack[] = [];
+
+  function formatDuration(seconds: number): string {
+    const total = Math.round(seconds);
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
   }
 
-  async function changeAudioFile(change: () => Promise<AppSettings | null>): Promise<void> {
-    const status = el('audio-status');
-    try {
-      const saved = await change();
-      setStatus(status, '');
-      if (!saved) return; // ダイアログをキャンセルした
-      settings = saved;
-      showAudioFile();
-      onAudioChange(saved);
-    } catch (err) {
-      setStatus(status, errorMessage(err), true);
+  function audioTrackButton(file: string | null, title: string, detail: string, selected: boolean): HTMLLIElement {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('role', 'radio');
+    button.setAttribute('aria-checked', String(selected));
+    const name = document.createElement('span');
+    name.textContent = title;
+    button.append(name);
+    if (detail) {
+      const small = document.createElement('small');
+      small.textContent = detail;
+      button.append(small);
+    }
+    button.addEventListener('click', () => {
+      void changeAudioFile(() => (file ? window.weatherApi.selectAudioTrack(file) : window.weatherApi.clearAudioFile()));
+    });
+    const item = document.createElement('li');
+    item.append(button);
+    return item;
+  }
+
+  function showAudioTracks(): void {
+    // 以前の設定は絶対パスなので、ファイル名で比べる
+    const current = settings.audio_file ? audioFileName(settings.audio_file) : null;
+    const rows = audioTracks.map((track) => {
+      const detail = [track.duration ? formatDuration(track.duration) : '', track.style ?? ''].filter(Boolean).join(' ・ ');
+      return audioTrackButton(track.file, track.title, detail, track.file === current);
+    });
+    el('audio-tracks').replaceChildren(audioTrackButton(null, '鳴らさない', '', !current), ...rows);
+    if (current && !audioTracks.some((track) => track.file === current)) {
+      setStatus(audioStatus, `選んでいた曲 (${current}) が assets/bgm/ にありません。`, true);
     }
   }
-  el('audio-choose').addEventListener('click', () => void changeAudioFile(window.weatherApi.chooseAudioFile));
-  el('audio-clear').addEventListener('click', () => void changeAudioFile(window.weatherApi.clearAudioFile));
+
+  async function loadAudioTracks(): Promise<void> {
+    setStatus(audioStatus, '');
+    try {
+      audioTracks = await window.weatherApi.listAudioTracks();
+      showAudioTracks();
+    } catch (err) {
+      setStatus(audioStatus, errorMessage(err), true);
+    }
+  }
+
+  async function changeAudioFile(change: () => Promise<AppSettings>): Promise<void> {
+    try {
+      const saved = await change();
+      setStatus(audioStatus, '');
+      settings = saved;
+      showAudioTracks();
+      onAudioChange(saved);
+    } catch (err) {
+      setStatus(audioStatus, errorMessage(err), true);
+    }
+  }
 
   const selects = {
     fps_limit: el<HTMLSelectElement>('fps-limit'),
@@ -438,7 +481,7 @@ export function initSettingsDialog(
   async function open(tabId?: string): Promise<void> {
     settings = await window.weatherApi.getSettings();
     showCurrentLocation();
-    showAudioFile();
+    void loadAudioTracks();
     const wanted = tabs.find((tab) => tab.id === tabId);
     if (wanted) selectTab(wanted);
     if (settings.graphics) showGraphics(settings.graphics);

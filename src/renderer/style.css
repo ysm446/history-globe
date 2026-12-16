@@ -1165,8 +1165,34 @@ body.demo #view-hint {
   display: block;
 }
 
-.audio-file-buttons {
-  margin-top: 10px;
+#audio-tracks {
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+#audio-tracks button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  margin-top: 4px;
+  text-align: left;
+  color: var(--text-2);
+}
+
+#audio-tracks button[aria-checked='true'] {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+#audio-tracks small {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 body.demo-idle *,

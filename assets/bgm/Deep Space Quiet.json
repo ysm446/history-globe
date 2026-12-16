@@ -1,0 +1,15 @@
+{
+  "title": "Deep Space Quiet",
+  "source": "suno",
+  "suno_id": "b91d5caf-a0b2-46bc-9a77-a41ffa9de335",
+  "url": "https://suno.com/song/b91d5caf-a0b2-46bc-9a77-a41ffa9de335",
+  "workspace": "weather-globe",
+  "instrumental": true,
+  "style": "Space music, instrumental; low synthesizer bass and processed chimes; wide drifting stereo layers; slow floating pulse.",
+  "lyrics": null,
+  "prompt": null,
+  "model": "v6-mini",
+  "controls": { "variety": 2 },
+  "duration": 237.2,
+  "created_at": "2026-11-02T09:53:31.743Z"
+}
