@@ -3,6 +3,7 @@ import { initMcpBridge } from './mcp-bridge';
 import { initCustomSelects } from './custom-select';
 import { initDemo } from './demo-controller';
 import { initLensControls } from './camera-panel';
+import { initCloudFlowDemo } from './cloud-flow-demo';
 import { initDisplayMenu } from './display-menu';
 import { el, errorMessage, setStatus } from './dom';
 import { initGlobe } from './globe-view';
@@ -138,6 +139,7 @@ async function init(): Promise<void> {
   const globe = initGlobe(selectCity, (next) => showView(next));
   window.__historyGlobeDebug.renderHourly = renderHourly;
   const mapLayers = initMapLayers(globe);
+  const cloudFlowDemo = initCloudFlowDemo(globe);
   // 右下の「表示」のメニュー。設定の「表示」と同じ値を切り替えて保存する
   const displayMenu = initDisplayMenu((changes) => changeGraphics(changes));
   let mode: MapMode = 'normal';
@@ -174,13 +176,9 @@ async function init(): Promise<void> {
     for (const button of modeButtons) {
       button.setAttribute('aria-pressed', String(button.dataset.mode === next));
     }
-    // 風速モードは地球ビューだけ。カメラは changeMode が戻す
-    if (next === 'wind') showView('globe');
-    for (const button of viewButtons) {
-      if (button.dataset.view !== 'globe') button.disabled = next === 'wind';
-    }
     globe.changeMode(next);
     mapLayers.show(next);
+    cloudFlowDemo.setMode(next);
     displayMenu.setContext(next, view);
   }
 

@@ -74,6 +74,15 @@
       <button id="open-settings" type="button" aria-label="設定" title="設定"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.82 1.17V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-2.82-1.12l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.09 14H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.11-2.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 2.82 1.17l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.91 10H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg></button>
     </div>
 
+    <!-- 雲を風に沿って流す試作の操作 (cloud-flow-demo.ts)。天気モードの間だけ出す -->
+    <div id="cloud-flow-demo" hidden>
+      <label class="check-row"><input id="cloud-flow-toggle" type="checkbox" />雲を流す(試作)</label>
+      <label for="cloud-flow-speed" title="1 秒の間に、風で何時間分流すか">速さ <span id="cloud-flow-speed-value"></span></label>
+      <input id="cloud-flow-speed" type="range" min="0.1" max="3" step="0.1" />
+      <label for="cloud-flow-span" title="雲を元の位置へ戻すまでに流す時間。長いほど遠くまで流れますが、重ねた雲のずれが見えやすくなります">流す長さ <span id="cloud-flow-span-value"></span></label>
+      <input id="cloud-flow-span" type="range" min="1" max="12" step="0.5" />
+    </div>
+
     <div id="bottom-right">
       <div id="scale-bar" title="画面の中心での縮尺" hidden>
         <span id="scale-bar-label"></span>
@@ -88,7 +97,6 @@
         <div id="mode-switch" role="group" aria-label="地図の表示モード">
           <button type="button" data-mode="normal" aria-pressed="false">通常</button>
           <button type="button" data-mode="weather" aria-pressed="false">天気</button>
-          <button type="button" data-mode="wind" aria-pressed="false">風速</button>
         </div>
       </div>
       <div id="view-switch" role="group" aria-label="視点">
@@ -180,18 +188,16 @@
     </div>
     </div>
 
-    <!-- 下の中央。地域ビューの高解像度の画像の読み込み状況、取得中の知らせ、風速の凡例、データを取得できないときの知らせ。
+    <!-- 下の中央。地域ビューの高解像度の画像の読み込み状況、取得中の知らせ、データを取得できないときの知らせ。
          データの出典と時刻は設定画面の「情報」に出す -->
     <!-- ツアーの字幕。下の段 (操作のボタン、読み込み状況) より上に出す -->
     <div id="tour-caption" role="status"></div>
     <div id="bottom-center">
       <div id="bookmark-status" role="status" hidden></div>
       <div id="view-status" role="status" hidden></div>
-      <!-- 天気、雲、風の取得中の知らせ (loading-status.ts) -->
+      <!-- 天気、雲の取得中の知らせ (loading-status.ts) -->
       <div id="loading-status" role="status" hidden></div>
       <div id="layer-info" hidden>
-        <div class="legend-bar" id="legend-bar"></div>
-        <div class="legend-scale"><span>0</span><span>風速 m/s</span><span id="legend-max"></span></div>
         <div id="layer-source"></div>
       </div>
       <div id="population-legend" hidden>
@@ -257,11 +263,11 @@
       <section id="panel-display" role="tabpanel" aria-labelledby="tab-display" hidden>
         <h3 class="settings-subhead">地図</h3>
         <div class="check-line">
-          <label class="check-row" data-help="海岸線と国境線を地球に重ねます。風速モードでは設定にかかわらず描きます。既定: オン"><input id="map-lines-toggle" type="checkbox" />海岸線と国境線を表示(通常・天気モード)</label>
+          <label class="check-row" data-help="海岸線と国境線を地球に重ねます。既定: オン"><input id="map-lines-toggle" type="checkbox" />海岸線と国境線を表示(通常・天気モード)</label>
           <button class="reset-button" data-reset="show_map_lines" type="button" aria-label="海岸線と国境線の表示を既定に戻す" title="既定に戻す"></button>
         </div>
         <div class="field-grid">
-          <label for="border-opacity" data-help="国境線の濃さ。地球ビューと地域ビューでそれぞれ見やすい濃さに対する倍率で、風速モードにも効きます。既定: 100%">国境線の濃さ</label>
+          <label for="border-opacity" data-help="国境線の濃さ。地球ビューと地域ビューでそれぞれ見やすい濃さに対する倍率です。既定: 100%">国境線の濃さ</label>
           <div class="range-row">
             <input id="border-opacity" type="range" min="0" max="300" step="10" />
             <output id="border-opacity-value" for="border-opacity"></output>
@@ -584,8 +590,7 @@
       <section id="panel-credit" class="settings-credit" role="tabpanel" aria-labelledby="tab-credit" hidden>
         <h3 class="settings-subhead">表示中のデータ</h3>
         <p>
-        雲: <span id="credit-clouds">天気モードにすると取得します</span><br />
-        風: <span id="credit-wind">風速モードにすると取得します</span>
+        雲: <span id="credit-clouds">天気モードにすると取得します</span>
         </p>
         <h3 class="settings-subhead">出典</h3>
         <p>
@@ -606,7 +611,7 @@
         <p>
         アプリ: Electron、TypeScript(Vite と esbuild でビルド)<br />
         3D の描画: Three.js(WebGL2)。地球の地表と大気、立体の雲、星空、露出の調整、被写界深度は自作のシェーダー(GLSL)で描き、光のにじみは Three.js の UnrealBloomPass を使っています<br />
-        風: NOAA GFS の GRIB2 を、変数と高さを絞って取得し、自作のデコーダで展開しています。粒子の動きは GPU で計算します<br />
+        風: NOAA GFS の GRIB2 を、変数と高さを絞って取得し、自作のデコーダで展開しています。雲を流すのに使います<br />
         天気とニュース文: Python(FastAPI、uvicorn、httpx)。雲の衛星画像の加工に NumPy と h5py<br />
         実行環境: <span id="credit-runtime">—</span>
         </p>

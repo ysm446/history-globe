@@ -27,8 +27,12 @@ class SettingsApiTest(unittest.TestCase):
         self.assertEqual(self.client.get("/settings").json()["mode"], "normal")
 
     def test_mode_is_saved(self):
-        self.assertEqual(self.client.put("/settings/mode", json={"mode": "wind"}).status_code, 200)
-        self.assertEqual(self.client.get("/settings").json()["mode"], "wind")
+        self.assertEqual(self.client.put("/settings/mode", json={"mode": "weather"}).status_code, 200)
+        self.assertEqual(self.client.get("/settings").json()["mode"], "weather")
+
+    def test_removed_wind_mode_in_saved_settings_becomes_normal(self):
+        config.save_settings({**config.DEFAULT_SETTINGS, "mode": "wind"})
+        self.assertEqual(self.client.get("/settings").json()["mode"], "normal")
 
     def test_unknown_mode_is_rejected(self):
         self.assertEqual(self.client.put("/settings/mode", json={"mode": "rain"}).status_code, 422)
@@ -319,7 +323,7 @@ class SettingsApiTest(unittest.TestCase):
 
     def test_other_settings_keep_graphics(self):
         self.client.put("/settings/graphics", json=self.GRAPHICS)
-        self.client.put("/settings/mode", json={"mode": "wind"})
+        self.client.put("/settings/mode", json={"mode": "weather"})
         self.client.put("/settings", json={"location": None})
         self.assertEqual(self.client.get("/settings").json()["graphics"], self.GRAPHICS)
 
@@ -346,9 +350,9 @@ class SettingsApiTest(unittest.TestCase):
 
     def test_old_settings_file_with_model_still_works(self):
         config.save_settings({**config.DEFAULT_SETTINGS, "models_dir": "D:\\no-such-folder", "model": "x.gguf"})
-        self.assertEqual(self.client.put("/settings/mode", json={"mode": "wind"}).status_code, 200)
+        self.assertEqual(self.client.put("/settings/mode", json={"mode": "weather"}).status_code, 200)
         self.assertEqual(self.client.put("/settings", json={"location": None}).status_code, 200)
-        self.assertEqual(self.client.get("/settings").json()["mode"], "wind")
+        self.assertEqual(self.client.get("/settings").json()["mode"], "weather")
 
 
 

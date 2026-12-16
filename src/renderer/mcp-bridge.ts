@@ -44,7 +44,7 @@ export function initMcpBridge(remote: Remote, setMode: (mode: MapMode) => void, 
     },
     frame_highlights: (a) => {
       const view = remote.frameHighlights({ heading: a.heading as number | undefined, tilt: a.tilt as number | undefined, orbit: a.orbit as number | undefined });
-      if (!view) throw new Error('寄せるハイライトがないか、今の視点では使えません (風速モード、太陽系)');
+      if (!view) throw new Error('寄せるハイライトがないか、今の視点では使えません (太陽系)');
       return { flying: true, target: view };
     },
     clear_highlights: () => {
@@ -94,7 +94,7 @@ export function initMcpBridge(remote: Remote, setMode: (mode: MapMode) => void, 
       return target ? { time: target.toISOString() } : { time: 'live' };
     },
     set_mode: (a) => {
-      // 画面のボタンと同じく、太陽系の視点では表示モードを変えない (風速モードは太陽系の場面を描けない)
+      // 画面のボタンと同じく、太陽系の視点では表示モードを変えない
       if (remote.getView().view === 'solar') throw new Error('太陽系の視点では表示モードを変えられません。先に set_view で globe にしてください');
       setMode(a.mode as MapMode);
       return 'ok';

@@ -6,6 +6,7 @@
 // 新しい時刻の雲は一瞬で切り替えず、見えている雲から線形に混ぜて入れ替える (cloud-blend.ts)
 import * as THREE from 'three';
 import { CloudBlend } from './cloud-blend';
+import type { WindUniforms } from './wind-texture';
 import { stepFade } from './fade';
 import { moonlightStrength } from './astro';
 import { CLOUD_SUN_COLOR_GLSL, FULLSCREEN_VS, MOONLIGHT_GLSL, VALUE_NOISE_GLSL } from './glsl';
@@ -29,6 +30,7 @@ const COAST_REACH = 2; // 沖の色を取りに行く距離 (縮小段階の画�
 const WAVE_SLOPE_VARIANCE = 0.016;
 const GLINT_STRENGTH = 0.9;
 const GLINT_MAX = 0.4;
+const FLOW_SHADOW_REBAKE_MS = 250; // 雲を流している間に、立体の雲の影を焼き直す間隔
 const SHADOW_REBAKE_STEP = 0.1; // 雲を入れ替えている間、この割合だけ進むごとに立体の雲の影を焼き直す
 const REGION_CLOUD_ALTITUDE = 0.002; // 斜めに見ると誇張した分だけ雲が地面からずれるので、地域ビューでは実際に近づける
 const REGION_HAZE = 0.3; // 縁の青は地球全体を見るためのもので、斜めの視点では画面の大半に乗ってしまう
@@ -451,6 +453,7 @@ export class RealisticEarth {
   private readonly sunDir = new THREE.Vector3(1, 0, 0);
   private readonly cloudBlend = new CloudBlend();
   private bakedBlend = 1; // 立体の雲の影を焼いたときの、雲の入れ替えの進み具合
+  private flowBakedAt = 0; // 雲を流している間に、立体の雲の影を最後に焼いた時刻 (ms)
   private cloudsWanted = false;
   private cloudFade = 0;
   private populationWanted = false;
@@ -656,6 +659,12 @@ export class RealisticEarth {
   renderCloudBlend(renderer: THREE.WebGLRenderer): void {
     if (!this.cloudBlend.render(renderer)) return;
     const progress = this.cloudBlend.progress;
+    if (this.cloudBlend.flowing && progress >= 1) {
+      // 流している間は毎フレーム描き直す。影を毎回焼き直すと重いので、間を空ける
+      const now = performance.now();
+      if (now - this.flowBakedAt < FLOW_SHADOW_REBAKE_MS) return;
+      this.flowBakedAt = now;
+    }
     if (progress >= 1 || progress - this.bakedBlend >= SHADOW_REBAKE_STEP) {
       this.bakedBlend = progress;
       this.volume.setCloudTexture(this.cloudBlend.texture!);
@@ -709,6 +718,16 @@ export class RealisticEarth {
     this.bakedBlend = this.cloudBlend.progress;
   }
 
+  // 雲を流すのに使う風
+  setCloudFlowWind(wind: WindUniforms): void {
+    this.cloudBlend.setFlowWind(wind);
+  }
+
+  // 雲を風に沿って流す。speed は 1 秒に風で何時間分流すか (0 で止める)、span は 1 周期でずらす時間 (時間)
+  setCloudFlow(speed: number, span: number): void {
+    this.cloudBlend.setFlow(speed, span);
+  }
+
   setCloudsEnabled(enabled: boolean): void {
     this.cloudsWanted = enabled;
   }
@@ -747,7 +766,7 @@ export class RealisticEarth {
   // 毎フレーム呼ぶ。データが届くまでは現れ始めない
   updateClouds(dt: number): void {
     this.cloudFade = stepFade(this.cloudFade, this.cloudsWanted && this.cloudBlend.texture !== null, dt);
-    this.cloudBlend.update(dt);
+    this.cloudBlend.update(dt, this.cloudFade > 0);
     this.applyCloudFade();
   }
 

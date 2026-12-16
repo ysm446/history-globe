@@ -117,7 +117,7 @@ function gribMessageToRecord(msg: Grib2Message): GfsRecord {
       forecastTime: msg.forecastTime,
     },
     // Float32 をそのまま JSON にすると 3.4000000953674316 のように桁が増え、ファイルが数倍になる。
-    // 風速の表示と粒子には 0.01 m/s の刻みで足りる
+    // 雲を流すのには 0.01 m/s の刻みで足りる
     data: Array.from(msg.data, (value) => Math.round(value * 100) / 100),
   };
 }

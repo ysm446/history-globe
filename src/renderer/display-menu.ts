@@ -23,7 +23,7 @@ const ITEMS: DisplayItem[] = [
   {
     key: 'show_map_lines',
     label: '海岸線と国境線',
-    inactive: (mode, view) => (view === 'solar' ? '太陽系では出ません' : mode === 'wind' ? '風速モードではいつも描きます' : null),
+    inactive: (_mode, view) => (view === 'solar' ? '太陽系では出ません' : null),
   },
   { key: 'show_country_labels', label: '国名', inactive: (_mode, view) => (view === 'solar' ? '太陽系では出ません' : null) },
   { key: 'show_terrain_labels', label: '地形の名前', inactive: (_mode, view) => (view === 'solar' ? '太陽系では出ません' : null) },
@@ -31,10 +31,10 @@ const ITEMS: DisplayItem[] = [
   {
     key: 'show_population',
     label: '人口の分布',
-    inactive: (mode, view) => (view === 'solar' ? '太陽系では出ません' : mode === 'wind' ? '風速モードでは出ません' : null),
+    inactive: (_mode, view) => (view === 'solar' ? '太陽系では出ません' : null),
   },
-  { key: 'show_planet_labels', label: '惑星の名前', inactive: (mode) => (mode === 'wind' ? '風速モードでは出ません' : null) },
-  { key: 'show_constellations', label: '星座の線', inactive: (mode) => (mode === 'wind' ? '風速モードでは出ません' : null) },
+  { key: 'show_planet_labels', label: '惑星の名前', inactive: () => null },
+  { key: 'show_constellations', label: '星座の線', inactive: () => null },
   { key: 'show_heading_tape', label: '方位のメーター', inactive: (_mode, view) => (view === 'region' ? null : '地域ビューで動いている間だけ出ます') },
   { key: 'show_scale_bar', label: '縮尺のバー', inactive: (_mode, view) => (view === 'solar' ? '太陽系では出ません' : null) },
 ];

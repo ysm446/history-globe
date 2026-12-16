@@ -17,7 +17,6 @@ import { CLOUD_ALTITUDE, RealisticEarth } from './earth';
 import { adaptExposure, earthClearance, horizonReddening, screenPresence, targetExposure } from './exposure';
 import { formatFrameStats, formatVram, GpuTimer } from './frame-timer';
 import { createBorders, createCoastlines, Globe, lonLatToVector3 } from './globe';
-import { GpuParticleSystem } from './gpu-particles';
 import { HdrPipeline } from './hdr';
 import { HeadingTape, type TapeMarker } from './heading-tape';
 import { stepFade } from './fade';
@@ -29,8 +28,6 @@ import { TerrainLabels } from './terrain-labels';
 import { TourCaption } from './tour-caption';
 import { TourPlayer, type TourScene } from './tour';
 import { bearingDegrees, easeInOut, separationDegrees, wrapDegrees, type LonLat } from './math';
-import { SpeedOverlay } from './overlay';
-import { ParticleSystem } from './particles';
 import { initPopulationLegend } from './population';
 import {
   frameRegionView,
@@ -64,23 +61,11 @@ const COLORS = {
   land: '#31445e',
   graticule: '#ffffff',
   coastline: '#e4eeff',
-  border: '#8593a8', // 風速モード
-  // 写実的な地球の上の国境線。風速モードの灰色がかった青は、明るい砂漠や平野の上で地面と同じ明るさになって見えない
   earthBorder: '#e4eeff',
   halo: '#4a7fc9',
-  background: '#0a0e14',
-  stars: '#5a6a82',
 };
 
 const GLOBE_RADIUS = 1;
-const PARTICLE_RADIUS = 1.004; // 地表より少し浮かせて Z ファイティングを避ける
-const PARTICLE_TEX_SIZE = 512; // 粒子数 = この値の 2 乗
-const PARTICLE_SPEED = 0.1;
-const TRAIL_FADE = 0.953;
-const PARTICLE_BRIGHTNESS = 0.7; // 海岸線が風に埋もれないよう控えめにする
-const OVERLAY_OPACITY = 0.2;
-const COASTLINE_OPACITY = 0.9; // 風速モード
-const BORDER_OPACITY = 0.3;
 // 写実的な地球の上では控えめにする。地域ビューでは線がまばらな 1 本になり、明るく細かい地表の画像に埋もれるので濃くする。
 // 地球ビューと地域ビューの間は、視点の切り替え (regionBlend) に合わせてつなぐ
 const EARTH_COASTLINE_OPACITY = 0.1;
@@ -92,8 +77,7 @@ const FRAME_SECONDS = 2.5; // ハイライトに合わせてカメラを寄せ�
 const PEAK_FOCUS_DISTANCE = 0.1; // 山の頂をクリックしたときに寄る距離 (地球の半径が 1。約 640km)。今より遠ざかりはしない
 const SKY_UPDATE_MS = 60_000; // 太陽も星も 1 分で 0.25° しか動かない
 
-const REFERENCE_HZ = 120; // 粒子の移動量と軌跡の長さ、カメラの慣性はこの更新回数を基準に合わせてある
-const MAX_PARTICLE_STEPS = 6; // 1 フレームで進める粒子の更新回数の上限
+const REFERENCE_HZ = 120; // カメラの慣性はこの更新回数を基準に合わせてある
 const FRAME_TOLERANCE_MS = 1; // 垂直同期のゆらぎで 1 回分飛ばさないよう、少し早めに通す
 // OrbitControls の減衰。ドラッグにカメラが遅れて付いてくる速さと、指を離したあとに止まるまでの速さを兼ねる。
 // 地域ビューと同じ時定数にする
@@ -101,7 +85,6 @@ const DAMPING_AT_REFERENCE = 1 - Math.exp(-1 / (DRAG_FOLLOW_SECONDS * REFERENCE_
 
 const MIN_DIST = 1.2;
 const MAX_DIST = 8;
-const FOCUS_DIST = 2.15; // 風速モードで地点に寄ったときのカメラ距離
 const EARTH_VIEW_DIST = 3.3; // 通常・天気モードは地球全体が見える距離にする
 const OVERVIEW_DIST = 4.6;
 const FLY_SECONDS = 2.8;
@@ -303,7 +286,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
   controls.update = () => false;
   renderer.domElement.classList.add('globe-canvas');
 
-  // 風速モードの地球。写実的な地球の読み込みが終わるまでの代わりにも使う
+  // 写実的な地球の読み込みが終わるまでの代わりに出す地球
   const flatGlobe = new Globe(
     GLOBE_RADIUS,
     { ocean: COLORS.ocean, land: COLORS.land, graticule: COLORS.graticule },
@@ -318,14 +301,12 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
   let baseTextures: BaseTextures | null = null; // 地域ビューの高解像度の画像が届くまで代わりに写す
 
   const hdr = new HdrPipeline(renderer, scene, camera, EARTH_SURFACE_RADIUS);
-  const flatBackground = new THREE.Color(COLORS.background);
   const spaceCanvas = document.createElement('canvas');
   const spaceBackground = createSpaceBackground(spaceCanvas);
 
   // ベクター海岸線・国境線 (LOD 付き)。地表より少し浮かせて Z ファイティングを避ける
   const coastlines = createCoastlines(COASTLINE_RADIUS);
   coastlines.setColor(COLORS.coastline);
-  coastlines.setOpacity(COASTLINE_OPACITY);
   const borders = createBorders(BORDER_RADIUS);
   scene.add(coastlines.group, borders.group);
   // ツアーのハイライト (川をなぞる線、山脈などの範囲)。今は検証用フックからだけ使う
@@ -336,7 +317,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
   // orbit を渡すと、着いてから中心のまわりを回る (旋回の段)
   function frameHighlights(options: { heading?: number; tilt?: number; seconds?: number; orbit?: number } = {}): RegionView | null {
     const points = highlights.framePoints();
-    if (points.length === 0 || mode === 'wind' || solar.active) return null;
+    if (points.length === 0 || solar.active) return null;
     if (!regionView) {
       beginRegion();
       onViewChange('region');
@@ -381,10 +362,8 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
   });
   scene.add(highlights.group);
 
+  // 雲を流すのに使う風。届くまでは雲は流れない
   const windUniforms = createWindUniforms();
-  const overlay = new SpeedOverlay(GLOBE_RADIUS * 1.0008, windUniforms);
-  overlay.setOpacity(OVERLAY_OPACITY);
-  scene.add(overlay.mesh);
 
   // 実際の星、太陽、月 (通常・天気モード)
   const sky = new Sky(renderer.getPixelRatio());
@@ -393,26 +372,6 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
   // 太陽系。地球の場面とは別に描き、引いている間と見ている間は地球の場面をその上に重ねる
   const solar = new SolarSystem(sky, spaceBackground, renderer.domElement, el('solar-labels'), renderer.getPixelRatio());
 
-  // 風速モードの薄い星空
-  let windStars: THREE.Points;
-  {
-    const starCount = 1200;
-    const positions = new Float32Array(starCount * 3);
-    for (let i = 0; i < starCount; i++) {
-      const v = new THREE.Vector3().randomDirection().multiplyScalar(40 + Math.random() * 20);
-      positions.set([v.x, v.y, v.z], i * 3);
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    windStars = new THREE.Points(
-      geometry,
-      new THREE.PointsMaterial({ color: COLORS.stars, size: 0.06, sizeAttenuation: true }),
-    );
-    scene.add(windStars);
-  }
-
-  let gpuParticles: GpuParticleSystem | null = null;
-  let cpuParticles: ParticleSystem | null = null;
   let mode: MapMode = 'normal';
   let showMapLines = true;
   let borderStrength = 1; // 国境線の濃さの倍率 (設定)
@@ -421,18 +380,16 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
   let mapLineFade = 0; // 海岸線と国境線の現れ具合 (0〜1)。表示を切り替えるとふわっと変わる
 
   function syncLineOpacity(): void {
-    const wind = mode === 'wind';
     const lerp = THREE.MathUtils.lerp;
     const fade = easeInOut(mapLineFade);
-    coastlines.setOpacity(fade * (wind ? COASTLINE_OPACITY : lerp(EARTH_COASTLINE_OPACITY, REGION_COASTLINE_OPACITY, regionBlend)));
-    const border = wind ? BORDER_OPACITY : lerp(EARTH_BORDER_OPACITY, REGION_BORDER_OPACITY, regionBlend);
-    borders.setColor(wind ? COLORS.border : COLORS.earthBorder);
+    coastlines.setOpacity(fade * lerp(EARTH_COASTLINE_OPACITY, REGION_COASTLINE_OPACITY, regionBlend));
+    const border = lerp(EARTH_BORDER_OPACITY, REGION_BORDER_OPACITY, regionBlend);
     borders.setOpacity(fade * Math.min(1, border * borderStrength));
   }
 
-  // 毎フレーム呼ぶ。風速モードは線がないと風の場所が分からないので、設定にかかわらず描く。太陽系では描かない
+  // 毎フレーム呼ぶ。太陽系では描かない
   function updateMapLines(dt: number): void {
-    const wanted = (mode === 'wind' || showMapLines) && !solar.active;
+    const wanted = showMapLines && !solar.active;
     mapLineFade = stepFade(mapLineFade, wanted, dt);
     const visible = mapLineFade > 0;
     coastlines.group.visible = visible;
@@ -488,26 +445,12 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     return cameraAltitude() * lensScale;
   }
 
-  // 風速モードは粒子が見やすい距離、他のモードは地球全体が見える距離
-  function viewDistance(target: MapMode): number {
-    return target === 'wind' ? FOCUS_DIST : EARTH_VIEW_DIST;
-  }
-
   function setMode(next: MapMode): void {
-    // 隠している間に古くなった軌跡を、戻ったときに見せない
-    if (next === 'wind' && mode !== 'wind') gpuParticles?.resize();
     mode = next;
-    const wind = mode === 'wind';
-    overlay.setEnabled(wind);
-    if (cpuParticles) cpuParticles.object3d.visible = wind;
-    // 風速モードは昼夜も天体も描かず、風だけを見せる
-    earth.group.visible = !wind && earthReady;
-    flatGlobe.group.visible = wind || !earthReady;
+    earth.group.visible = earthReady;
+    flatGlobe.group.visible = !earthReady;
     earth.setCloudsEnabled(mode === 'weather');
-    if (wind) earth.hideCloudsNow();
-    sky.group.visible = !wind;
-    windStars.visible = wind;
-    scene.background = solar.active ? null : wind ? flatBackground : spaceBackground;
+    scene.background = solar.active ? null : spaceBackground;
     syncLineOpacity();
   }
   setMode(mode);
@@ -528,29 +471,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
 
   function setWind(field: WindField): void {
     updateWindUniforms(windUniforms, field);
-    overlay.setEnabled(mode === 'wind');
-    if (gpuParticles) return; // 粒子は共有の uniform から新しい風を読む
-    if (cpuParticles) {
-      cpuParticles.setWind(field);
-    } else if (GpuParticleSystem.isSupported(renderer)) {
-      gpuParticles = new GpuParticleSystem(
-        renderer,
-        windUniforms,
-        PARTICLE_TEX_SIZE,
-        PARTICLE_RADIUS,
-        GLOBE_RADIUS,
-      );
-      gpuParticles.speedFactor = PARTICLE_SPEED;
-      gpuParticles.trailFade = TRAIL_FADE;
-      gpuParticles.brightness = PARTICLE_BRIGHTNESS;
-    } else {
-      // GPU 非対応環境では CPU 移流にフォールバック
-      cpuParticles = new ParticleSystem(6000, PARTICLE_RADIUS, field, 32);
-      cpuParticles.speedFactor = PARTICLE_SPEED;
-      cpuParticles.brightness = PARTICLE_BRIGHTNESS;
-      cpuParticles.object3d.visible = mode === 'wind';
-      scene.add(cpuParticles.object3d);
-    }
+    earth.setCloudFlowWind(windUniforms);
   }
 
   updateSky();
@@ -762,9 +683,9 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     return f.from;
   }
 
-  // 地球ビューで高解像度の画像を使える状態か。風速モードは地表を描かず、太陽系の視点は地球が遠い
+  // 地球ビューで高解像度の画像を使える状態か。太陽系の視点は地球が遠い
   function earthDetailUsable(): boolean {
-    return regionDetailEnabled && mode !== 'wind' && !solar.active;
+    return regionDetailEnabled && !solar.active;
   }
 
   // 地球ビューでの高解像度の画像の見え具合 (0〜1)。持っていないときは 0
@@ -813,7 +734,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
   }
 
   function enterRegion(): void {
-    if (mode === 'wind' || (regionView && !regionFlight?.leaving)) return;
+    if (regionView && !regionFlight?.leaving) return;
     flyRegion(regionHomeOf(beginRegion()), false);
   }
 
@@ -1175,10 +1096,6 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
       else if (flight) flight.elapsed = FLY_SECONDS;
       return;
     }
-    if (mark.view === 'region' && mode === 'wind') {
-      showBookmarkStatus('風速モードでは地域ビューの視点へ移れません', true);
-      return;
-    }
     if (solar.active) {
       // 太陽系からは地球ビューへ戻ってから飛ぶ。引き終える前や戻っている途中は受け付けない
       if (!solar.orbiting) return;
@@ -1446,7 +1363,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
   // 地形の名前をクリックしたときのカメラの寄せ方。地域ビューの間だけ動かす (地球ビューで動かすと地域ビューへ切り替わり、
   // 動きが大きすぎる)。方角と傾きは今のまま、場所と距離だけを変える
   function canFocus(): boolean {
-    return regionView !== null && !regionFlight && mode !== 'wind' && !solar.active && !demoMotion;
+    return regionView !== null && !regionFlight && !solar.active && !demoMotion;
   }
 
   function flyFocus(to: RegionView): void {
@@ -1553,9 +1470,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
       shadowFocus.copy(camera.position).setLength(EARTH_SURFACE_RADIUS);
       earth.setVolumeShadowFocus(shadowFocus, apparentAltitude());
     }
-    // 風速モードでは粒子の面より上に線を置く必要があるので、元の高さのまま
-    const lineRadius = (radius: number): number =>
-      THREE.MathUtils.lerp(radius, mode === 'wind' ? radius : REGION_LINE_RADIUS, regionBlend) / radius;
+    const lineRadius = (radius: number): number => THREE.MathUtils.lerp(radius, REGION_LINE_RADIUS, regionBlend) / radius;
     coastlines.group.scale.setScalar(lineRadius(COASTLINE_RADIUS));
     borders.group.scale.setScalar(lineRadius(BORDER_RADIUS));
   }
@@ -1621,7 +1536,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
       if (!regionFlight?.leaving) flyRegion(regionHomeOf(regionView), false);
       return;
     }
-    flyTo(markerPos.clone().normalize().multiplyScalar(viewDistance(mode)));
+    flyTo(markerPos.clone().normalize().multiplyScalar(EARTH_VIEW_DIST));
   }
 
   function startFromOverview(location: WeatherLocation): void {
@@ -1639,7 +1554,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
 
   // 太陽系へ引く。地域ビューからも、その姿勢のまま引き始める
   function enterSolar(): void {
-    if (mode === 'wind' || solar.entered) return;
+    if (solar.entered) return;
     stopCruise();
     flight = null;
     regionView = null;
@@ -1660,7 +1575,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     }
     stopCruise(); // 太陽系で回していた自動の回転は、地球ビューへ持ち込まない
     const home = markerShown ? markerPos.clone().normalize() : camera.position.clone().normalize();
-    solar.leave(home, viewDistance(mode), sky.siderealRotation, () => {
+    solar.leave(home, EARTH_VIEW_DIST, sky.siderealRotation, () => {
       // 戻り終えた姿勢は地球の中心を向いているので、そのまま地球ビューの操作へ引き渡す
       camera.up.set(0, 1, 0);
       controls.target.set(0, 0, 0);
@@ -1678,18 +1593,6 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     setMode(mode);
     syncCityLabels();
     hdr.setBackdrop(solar.active ? solar.scene : null, solar.active ? solar.camera : null);
-  }
-
-  // 風速モードと他のモードでは見やすい距離が違うので、向きは保ったまま距離だけ変える
-  function changeMode(next: MapMode): void {
-    const crossesWind = (mode === 'wind') !== (next === 'wind');
-    setMode(next);
-    if (!crossesWind) return;
-    if (regionView) {
-      leaveRegion(viewDistance(next)); // 風速モードに地域ビューはない
-      return;
-    }
-    flyTo(camera.position.clone().setLength(viewDistance(next)));
   }
 
   // Q/E の段に合わせて地球を回し、W/A/S/D を押している間は東西南北へ動かす。デモの自動回転とは同時にしない。
@@ -1874,8 +1777,6 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     renderer.setSize(window.innerWidth, window.innerHeight);
     hdr.setSize(window.innerWidth, window.innerHeight);
     applyPixelRatio(); // 表示倍率の違うモニターへ移したとき
-    // 軌跡の描画先は風速モードの間だけ作り直す (風速モードへ入るときに setMode が作り直す)
-    if (mode === 'wind') gpuParticles?.resize();
   });
 
   // 太陽の見え方から露出を決める。風速モードでは使わない
@@ -2012,13 +1913,10 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     hdr.setPixelRatio(ratio);
     sky.setPixelRatio(ratio);
     solar.setPixelRatio(ratio);
-    if (mode === 'wind') gpuParticles?.resize();
   }
 
   let lastFrameTime = 0;
   let nextFrameTime = 0;
-  let particleClock = 0;
-  let particleSteps = 0;
   let renderedFrames = 0;
   let fpsWindowStart = 0;
   let fpsWindowFrames = 0;
@@ -2089,20 +1987,8 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
       coastlines.update(distance);
       borders.update(distance);
     }
-    // 粒子は風速モードのときだけ動かす (他のモードでは GPU を使わない)。
-    // 1 回の更新で動く量は一定なので、FPS によらず同じ速さになるよう回数を時間で決める
-    if (mode === 'wind') {
-      particleClock += dt * REFERENCE_HZ;
-      const steps = Math.min(MAX_PARTICLE_STEPS, Math.floor(particleClock + 1e-3));
-      particleClock = steps === MAX_PARTICLE_STEPS ? 0 : particleClock - steps;
-      for (let i = 0; i < steps; i++) {
-        gpuParticles?.update(camera);
-        cpuParticles?.update();
-      }
-      particleSteps += steps;
-    }
-    // 風速モードは元の見た目のまま、HDR の処理を通さず画面へ直接描く
-    if (mode !== 'wind' && earthReady) {
+    // 写実的な地球の読み込みが終わるまでは、HDR の処理を通さず画面へ直接描く
+    if (earthReady) {
       earth.updateClouds(dt);
       earth.setPopulationVisible(populationEnabled && !solar.active);
       earth.updatePopulation(dt);
@@ -2115,17 +2001,16 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     } else {
       renderer.render(scene, camera);
     }
-    if (mode === 'wind') gpuParticles?.composite();
     updateMarker();
-    // 星を描かない風速モードとデモの間は出さない
-    planetLabels.update(sky.planets, camera, planetLabelsEnabled && sky.group.visible && !demoMotion && !solar.active);
+    // デモの間は出さない
+    planetLabels.update(sky.planets, camera, planetLabelsEnabled && !demoMotion && !solar.active);
     solar.updateLabels(!demoMotion);
     cameraPanel.update(dt, {
       focalLength,
-      exposure: mode !== 'wind' && earthReady ? brightness : null,
+      exposure: earthReady ? brightness : null,
     });
     scaleBar.update(scaleBarEnabled && !solar.active);
-    populationLegend.setVisible(mode !== 'wind' && earthReady && earth.populationShown);
+    populationLegend.setVisible(earthReady && earth.populationShown);
     if (measureGpu) {
       gpuTimer.end();
       for (const ms of gpuTimer.collect()) {
@@ -2168,7 +2053,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     tour: () => tour.position,
     caption: (text: string, seconds?: number) => tourCaption.show(text, seconds),
     clearCaption: () => tourCaption.clear(),
-    stats: () => ({ renderedFrames, particleSteps, canvasWidth: renderer.domElement.width }),
+    stats: () => ({ renderedFrames, canvasWidth: renderer.domElement.width }),
     peekAt(body: 'sun' | 'moon' | 'dayside' | 'sunrise'): void {
       flight = null;
       if (body === 'dayside') {
@@ -2206,7 +2091,6 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     },
     // 地点へ飛ぶ (地域ビュー)。altitudeKm はカメラの高さのおおよそ。orbit は着いてから回る速さ (旋回の段 -5〜5)
     flyTo(options: { lat: number; lon: number; altitudeKm?: number; heading?: number; tilt?: number; orbit?: number }): RegionView | string {
-      if (mode === 'wind') return '風速モードでは地域ビューへ移れません';
       if (solar.active) return '太陽系の視点では使えません。先に地球か地域の視点にしてください';
       const from = regionView ?? beginRegion();
       onViewChange('region');
@@ -2233,8 +2117,6 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
       showMapLines = visible;
     },
     setView(next: GlobeView): void {
-      // 風速モードには地球ビューしかない (画面のボタンも押せない)。切り替えたことにして表示だけ変えない
-      if (mode === 'wind' && next !== 'globe') throw new Error('風速モードでは地球ビューだけを使えます。先に set_mode で normal か weather にしてください');
       if (next === 'solar') enterSolar();
       else if (solar.active) exitSolar(next === 'region' ? enterRegion : undefined);
       else if (next === 'region') enterRegion();
@@ -2247,7 +2129,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     remote,
     tour,
     applyGraphics,
-    changeMode,
+    changeMode: setMode,
     setCameraBookmarks(marks: Record<string, CameraBookmark>): void {
       cameraBookmarks = { ...marks };
     },
@@ -2258,6 +2140,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
       updateSky();
     },
     setWind,
+    setCloudFlow: earth.setCloudFlow.bind(earth),
     setClouds: earth.setCloudData.bind(earth),
     focusLocation,
     startFromOverview,
@@ -2308,7 +2191,6 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
       place?: LonLat,
       pose: { heading: number; tilt: number; distance: number } = { heading: 0, tilt: DEMO_TILT, distance: DEMO_DISTANCE },
     ): number {
-      if (mode === 'wind') return 0;
       if (solar.active) {
         exitSolar(() => this.demoRegion(place, pose));
         return DEMO_FLY_SECONDS;
@@ -2319,7 +2201,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     // 今いる所で place へ向き直って低い姿勢になり、大円に沿ってまっすぐ飛んで place に着く。着いたら旋回に移る。
     // かかる秒数を返す。地域ビューにいないときは、ふつうに降りる
     demoCruise(place: LonLat): number {
-      if (mode === 'wind' || solar.active) return 0;
+      if (solar.active) return 0;
       if (!regionView || regionFlight?.leaving) {
         return demoFly(clampRegionView({ ...place, heading: 0, tilt: DEMO_CRUISE_TILT, distance: DEMO_CRUISE_DISTANCE }));
       }
@@ -2345,7 +2227,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
       }
       if (!regionView || regionFlight?.leaving) return 0;
       demoCruise = null;
-      const distance = viewDistance(mode) - GLOBE_RADIUS;
+      const distance = EARTH_VIEW_DIST - GLOBE_RADIUS;
       const sun = sunLonLat();
       let place: LonLat = regionView;
       let seconds = DEMO_FLY_SECONDS;

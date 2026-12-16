@@ -544,6 +544,31 @@ button.city-label:active {
   --controls-space: 44px; /* 右下の操作部の高さと、上のパネルとの間隔。上のパネルと通知はこの分だけ避ける */
 }
 
+/* 雲を流す試作の操作。右下の操作部のすぐ上に置く */
+#cloud-flow-demo {
+  position: fixed;
+  right: 16px;
+  bottom: calc(16px + var(--controls-space));
+  display: grid;
+  gap: 4px;
+  width: 220px;
+  padding: 10px 12px;
+  color: var(--text-2);
+  font-size: 12px;
+  background: var(--panel);
+  border-radius: 8px;
+  backdrop-filter: var(--glass);
+  box-shadow: var(--panel-glow);
+}
+
+#cloud-flow-demo[hidden] {
+  display: none;
+}
+
+#cloud-flow-demo input[type='range'] {
+  width: 100%;
+}
+
 #bottom-right {
   position: fixed;
   right: 16px;
@@ -1913,8 +1938,8 @@ body.hide-tour-panel #tour-panel {
 }
 
 #layer-info {
-  width: 280px;
-  padding: 10px 12px;
+  max-width: 280px;
+  padding: 6px 12px;
   color: var(--text-2);
   font-size: 13px;
   background: var(--panel);
@@ -1934,27 +1959,11 @@ body.hide-tour-panel #tour-panel {
 }
 
 #layer-source {
-  margin-top: 3px;
   font-size: 11px;
 }
 
 #layer-source.warn {
   color: var(--warn);
-}
-
-#layer-info.source-only {
-  width: auto;
-  max-width: 280px;
-  padding: 6px 12px;
-}
-
-#layer-info.source-only .legend-bar,
-#layer-info.source-only .legend-scale {
-  display: none;
-}
-
-#layer-info.source-only #layer-source {
-  margin-top: 0;
 }
 
 /* 人口の分布の凡例。目盛りは密度の位置に置く */

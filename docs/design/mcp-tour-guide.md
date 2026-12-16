@@ -1,7 +1,7 @@
 # MCP サーバーとツアーガイド
 
 作成日時: 2026-11-06 20:04
-更新日時: 2026-12-16 12:20
+更新日時: 2026-12-16 13:40
 
 Claude Code や Codex、ローカル LLM(Gemma 4 26B を想定)から、アプリのカメラを動かせるようにする計画と、その実装のメモ。「ドナウ川を見せて」「世界の長い川を順に見せて」と頼むと、LLM が行き先と説明を決め、アプリがそこへ飛んで見せる。2026-11-06 に MCP サーバーの最初の版を作った(下の「実装(2026-11-06)」)。
 
@@ -11,7 +11,7 @@ Claude Code や Codex、ローカル LLM(Gemma 4 26B を想定)から、アプ�
 - **オンオフ:** 設定の「パフォーマンス」の「外部との連携」の「MCP サーバー」(既定はオフ)。起動時と設定を変えたときに、メインプロセスが設定を見て待ち受けを始める・止める。アプリを終えるときは止める。
 - **画面との受け渡し:** ツールの処理は画面で行う。メインプロセスが `mcp:call` で頼み、画面(`src/renderer/mcp-bridge.ts`)が `mcp:reply` で結果を返す(30 秒で打ち切り)。画面側の操作は `globe-view.ts` の `remote` にまとめた。`screenshot` だけはメインプロセスで画面を撮る(幅 1280 の JPEG)。2026-11-09 に録画の `start_recording`、`stop_recording`(画面で録る)と `set_video_size`(メインプロセスでウィンドウの大きさを変える)を足した(plan.md の「録画」)。
 - **ツール(14):** `get_view`(視点、モード、中心、高さ km、時刻、中心での太陽の高さ、ツアーの進み具合)、`fly_to`(緯度、経度、高さ km、方角、傾き、旋回)、`highlight`(river / area / point / line / arrow / polygon と見た目の指定。結果に名前、範囲、通る国)、`frame_highlights`、`clear_highlights`、`show_caption`、`clear_caption`、`play_tour`、`stop_tour`、`set_time`(地方時か日時、省くと今)、`set_mode`、`set_view`、`set_map_lines`(この場だけ。設定は変えない)、`screenshot`。引数は JSON Schema(zod)で形を決め、外れた値や見つからない名前は理由を付けて `isError` で返す。
-- **地球ビューから:** `highlight` のあとの `frame_highlights` と `fly_to` は、地球ビューからでも地域ビューに入ってカメラを寄せる。風速モードと太陽系の視点では断る。
+- **地球ビューから:** `highlight` のあとの `frame_highlights` と `fly_to` は、地球ビューからでも地域ビューに入ってカメラを寄せる。太陽系の視点では断る。
 - **Claude Code への登録:** `claude mcp add --transport http history-globe http://127.0.0.1:47815/mcp`(アプリを起動し、設定で MCP サーバーをオンにしておく)。
 - **確かめたこと:** 実アプリ(データのコピー、設定でオン)に JSON-RPC を直接送り、`initialize`、`tools/list`(14 個)、`get_view`、`set_mode`、`highlight`(アルプス山脈、モンブラン、存在しない川でエラー)、`frame_highlights`(地球ビューから地域ビューへ入ってアルプスに寄る)、`show_caption`、`set_time`(地方時、日時の誤りでエラー、今に戻す)、`screenshot`(約 200KB の JPEG で、アルプスと字幕が写る)、`fly_to`(富士山へ高さ約 420km)、`play_tour`(ヒマラヤの 6 場面)、`stop_tour` が動くことを確かめた。Claude Code に登録して自然な言葉で頼む確認はまだしていない。
 - **ツアーの保存(2026-11-07):** 右上の「ツアー」パネル(`tour-panel.ts`)。保存していないツアーを再生している間は、名前の欄と「保存」のボタンを出す。名前の既定は `play_tour` の `title`、なければ最初の場面の字幕の最初の文(30 文字まで)、それもなければ日時(`tour-library.ts`)。保存したツアーは一覧に並び、名前を押すと再生、再生中のものは停止の印になる。ゴミ箱のボタンは誤って消さないよう、1 回押すと色が変わり、3 秒以内にもう 1 回押すと消える。保存先は `data/tours.json`(台本は大きくなるので `settings.json` とは別)で、バックエンドの `GET /tours`、`PUT /tours/{id}`、`DELETE /tours/{id}` が読み書きする。台本の中身(場面の形)はバックエンドでは確かめず、MCP の zod の形に任せる。`play_tour` に `title`(パネルに出る名前)と `save`(始めると同時に保存する)を足した。太陽系とデモの間はパネルを隠す。設定の「表示」の「ツアーのパネルを表示」で隠せる。名前の変更と並べ替えはまだない。

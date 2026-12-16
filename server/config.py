@@ -89,7 +89,11 @@ def load_settings() -> dict:
     # 項目を増やしても以前の設定ファイルが読めるよう、描画とパネルの設定は項目ごとに既定値で補う
     graphics = {**DEFAULT_SETTINGS["graphics"], **saved.get("graphics", {})}
     panels = {**DEFAULT_SETTINGS["panels"], **saved.get("panels", {})}
-    return {**DEFAULT_SETTINGS, **saved, "graphics": graphics, "panels": panels}
+    settings = {**DEFAULT_SETTINGS, **saved, "graphics": graphics, "panels": panels}
+    # 風速モードはなくなった。以前の設定ファイルに残っていたら通常モードにする
+    if settings["mode"] not in ("normal", "weather"):
+        settings["mode"] = "normal"
+    return settings
 
 
 def atomic_write(path: Path, data: bytes) -> None:

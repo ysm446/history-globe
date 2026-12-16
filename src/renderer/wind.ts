@@ -1,12 +1,6 @@
 // 風場データ: cambecc/earth 互換の GFS JSON 形式を扱う。
 // 等間隔緯度経度格子(北端から南へ、西端から東へ走査)を前提とする。
 
-export interface WindSample {
-  u: number;
-  v: number;
-  speed: number;
-}
-
 interface GfsHeader {
   parameterCategory: number;
   parameterNumber: number;
@@ -76,56 +70,4 @@ export class WindField {
       h.forecastTime ?? null,
     );
   }
-
-  // lon: -180..180 または 0..360、lat: -90..90。格子外(極の外側)は null。
-  sample(lon: number, lat: number): WindSample | null {
-    const x = ((((lon - this.lo1) % 360) + 360) % 360) / this.dx;
-    const y = (this.la1 - lat) / this.dy;
-    if (y < 0 || y > this.ny - 1) return null;
-
-    const x0 = Math.floor(x) % this.nx;
-    const x1 = (x0 + 1) % this.nx;
-    const y0 = Math.min(Math.floor(y), this.ny - 1);
-    const y1 = Math.min(y0 + 1, this.ny - 1);
-    const fx = x - Math.floor(x);
-    const fy = y - y0;
-
-    const i00 = y0 * this.nx + x0;
-    const i10 = y0 * this.nx + x1;
-    const i01 = y1 * this.nx + x0;
-    const i11 = y1 * this.nx + x1;
-
-    const u =
-      (this.uValues[i00] * (1 - fx) + this.uValues[i10] * fx) * (1 - fy) +
-      (this.uValues[i01] * (1 - fx) + this.uValues[i11] * fx) * fy;
-    const v =
-      (this.vValues[i00] * (1 - fx) + this.vValues[i10] * fx) * (1 - fy) +
-      (this.vValues[i01] * (1 - fx) + this.vValues[i11] * fx) * fy;
-
-    return { u, v, speed: Math.hypot(u, v) };
-  }
-}
-
-// データが取得できないときのフォールバック: 偏西風・貿易風を模した合成風場。
-export function makeSyntheticWind(): WindField {
-  const nx = 360;
-  const ny = 181;
-  const u = new Float32Array(nx * ny);
-  const v = new Float32Array(nx * ny);
-  for (let j = 0; j < ny; j++) {
-    const lat = 90 - j;
-    const latRad = (lat * Math.PI) / 180;
-    for (let i = 0; i < nx; i++) {
-      const lonRad = (i * Math.PI) / 180;
-      const idx = j * nx + i;
-      // 緯度帯ごとの東西流(ジェット気流風) + 経度方向の揺らぎ
-      u[idx] =
-        -20 * Math.cos(3 * latRad) * Math.cos(latRad) +
-        5 * Math.sin(2 * lonRad + latRad * 4);
-      v[idx] =
-        6 * Math.sin(3 * lonRad) * Math.cos(2 * latRad) +
-        3 * Math.cos(lonRad * 4 - latRad * 3);
-    }
-  }
-  return new WindField({ nx, ny, lo1: 0, la1: 90, dx: 1, dy: 1 }, u, v, null);
 }

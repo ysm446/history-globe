@@ -192,7 +192,7 @@ function createServer(): McpServer {
   );
   server.registerTool(
     'set_mode',
-    { description: '表示モードを変える。normal (雲なし)、weather (雲あり)、wind (風速。地球ビューだけ)。', inputSchema: { mode: z.enum(['normal', 'weather', 'wind']) } },
+    { description: '表示モードを変える。normal (雲なし)、weather (雲あり)。', inputSchema: { mode: z.enum(['normal', 'weather']) } },
     relay('set_mode'),
   );
   server.registerTool(

@@ -74,7 +74,7 @@ export function formatHeading(heading: number): string {
   return `${degrees}°(${COMPASS[Math.round(degrees / 45) % 8]})`;
 }
 
-// exposure は画面の明るさの倍率。null は露出の処理を通さない表示 (風速モード)
+// exposure は画面の明るさの倍率。null は露出の処理を通さない表示 (地球の画像を読み込んでいる間)
 export function formatExposure(exposure: number | null): string {
   if (exposure === null) return '—';
   const ev = Math.round(Math.log2(exposure) * 10) / 10;

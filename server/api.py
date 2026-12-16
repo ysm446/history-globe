@@ -59,7 +59,7 @@ class SettingsUpdate(BaseModel):
 
 
 class ModeUpdate(BaseModel):
-    mode: Literal["normal", "weather", "wind"]
+    mode: Literal["normal", "weather"]
 
 
 class PanelsUpdate(BaseModel):
