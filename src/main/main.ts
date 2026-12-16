@@ -364,7 +364,7 @@ function createWindow(): void {
     height: 1080,
     useContentSize: true,
     backgroundColor: '#0a0e14',
-    icon: path.join(app.getAppPath(), 'assets', 'icons', 'history-globe.png'),
+    icon: path.join(app.getAppPath(), 'assets', 'icons', 'history-globe-atlas.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
