@@ -1,8 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
 contextBridge.exposeInMainWorld('weatherApi', {
-  getWind: (at?: string) => ipcRenderer.invoke('wind:get', at),
-  getClouds: (at?: string) => ipcRenderer.invoke('clouds:get', at),
+  listCloudSets: () => ipcRenderer.invoke('cloud-sets:list'),
+  loadCloudSet: (id: string) => ipcRenderer.invoke('cloud-sets:load', id),
+  captureCloudSet: (at?: string) => ipcRenderer.invoke('cloud-sets:capture', at),
+  renameCloudSet: (id: string, name: string) => ipcRenderer.invoke('cloud-sets:rename', id, name),
+  deleteCloudSet: (id: string) => ipcRenderer.invoke('cloud-sets:delete', id),
+  selectCloudSet: (id: string | null) => ipcRenderer.invoke('cloud-sets:select', id),
   setMode: (mode: string) => ipcRenderer.invoke('mode:set', mode),
   setGraphics: (graphics: unknown) => ipcRenderer.invoke('graphics:set', graphics),
   getGraphicsDefaults: () => ipcRenderer.invoke('graphics:defaults'),

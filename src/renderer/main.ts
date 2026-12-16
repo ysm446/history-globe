@@ -4,11 +4,11 @@ import { initCustomSelects } from './custom-select';
 import { initDemo } from './demo-controller';
 import { initLensControls } from './camera-panel';
 import { initClockView, setClockTime, showClockPlace } from './clock-view';
+import { initCloudSets } from './cloud-sets';
 import { initDisplayMenu } from './display-menu';
 import { el, errorMessage, setStatus } from './dom';
 import { initGlobe } from './globe-view';
 import { initKeyHelp } from './key-help';
-import { initMapLayers } from './map-layers';
 import { initMusicPlayer } from './music-player';
 import { initScreenRecorder } from './screen-recorder';
 import { initSettingsDialog } from './settings-dialog';
@@ -106,7 +106,7 @@ async function init(): Promise<void> {
   initKeyHelp();
   const { applyPanels, showPanels } = initPanelFolds();
   const globe = initGlobe(selectCity, (next) => showView(next));
-  const mapLayers = initMapLayers(globe);
+  const cloudSets = initCloudSets(globe);
   // 右下の「表示」のメニュー。設定の「表示」と同じ値を切り替えて保存する
   const displayMenu = initDisplayMenu((changes) => changeGraphics(changes));
   let mode: MapMode = 'normal';
@@ -144,7 +144,7 @@ async function init(): Promise<void> {
       button.setAttribute('aria-pressed', String(button.dataset.mode === next));
     }
     globe.changeMode(next);
-    mapLayers.show(next);
+    cloudSets.show(next);
     displayMenu.setContext(next, view);
   }
 
@@ -205,13 +205,13 @@ async function init(): Promise<void> {
     showCity(place);
   }
 
-  // 過去の時刻。null は今で、動かしている間は太陽と時計だけが追従し、止めるとデータを取りに行く
+  // 過去の時刻。null は今で、太陽と時計が追従する。雲は時刻によらず、選んだセットのまま
   const timeControl = initTimeControl(
     (at) => {
       globe.setViewTime(at);
       setClockTime(at);
     },
-    (at) => mapLayers.setTime(at),
+    () => {},
   );
 
   // 今の画質の設定。カメラのパネルの被写界深度と F 値は、これを書き換えて保存する
@@ -299,6 +299,7 @@ async function init(): Promise<void> {
     globe.setCameraBookmarks(settings.camera_bookmarks ?? {});
     music.apply(settings);
     applyMode(settings.mode ?? 'normal');
+    void cloudSets.start(settings.cloud_set ?? null);
     if (settings.location) {
       globe.startFromOverview(settings.location);
     } else {

@@ -85,7 +85,7 @@ const DAMPING_AT_REFERENCE = 1 - Math.exp(-1 / (DRAG_FOLLOW_SECONDS * REFERENCE_
 
 const MIN_DIST = 1.2;
 const MAX_DIST = 8;
-const EARTH_VIEW_DIST = 3.3; // 通常・天気モードは地球全体が見える距離にする
+const EARTH_VIEW_DIST = 3.3; // 地球全体が見える距離
 const OVERVIEW_DIST = 4.6;
 const FLY_SECONDS = 2.8;
 // 飛ぶ前から行き先の高解像度の画像を読む距離 (度)。読む範囲 (約 31.5 度四方) の大半が今の範囲と重なる近さ
@@ -365,7 +365,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
   // 雲を流すのに使う風。届くまでは雲は流れない
   const windUniforms = createWindUniforms();
 
-  // 実際の星、太陽、月 (通常・天気モード)
+  // 実際の星、太陽、月
   const sky = new Sky(renderer.getPixelRatio());
   scene.add(sky.group);
 
@@ -469,7 +469,8 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     })
     .catch((err) => console.error('earth texture load failed', err));
 
-  function setWind(field: WindField): void {
+  // 雲を流すのに使う風。null は風のない雲のセットで、雲は流れない
+  function setWind(field: WindField | null): void {
     updateWindUniforms(windUniforms, field);
     earth.setCloudFlowWind(windUniforms);
   }

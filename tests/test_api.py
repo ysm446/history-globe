@@ -34,6 +34,16 @@ class SettingsApiTest(unittest.TestCase):
         config.save_settings({**config.DEFAULT_SETTINGS, "mode": "wind"})
         self.assertEqual(self.client.get("/settings").json()["mode"], "normal")
 
+    def test_cloud_set_defaults_to_none_and_is_saved(self):
+        self.assertIsNone(self.client.get("/settings").json()["cloud_set"])
+        self.assertEqual(self.client.put("/settings/cloud-set", json={"id": "my-2026121516"}).status_code, 200)
+        self.assertEqual(self.client.get("/settings").json()["cloud_set"], "my-2026121516")
+        self.assertEqual(self.client.put("/settings/cloud-set", json={"id": None}).status_code, 200)
+        self.assertIsNone(self.client.get("/settings").json()["cloud_set"])
+
+    def test_cloud_set_outside_the_stock_folder_is_rejected(self):
+        self.assertEqual(self.client.put("/settings/cloud-set", json={"id": "../settings"}).status_code, 422)
+
     def test_unknown_mode_is_rejected(self):
         self.assertEqual(self.client.put("/settings/mode", json={"mode": "rain"}).status_code, 422)
         self.assertEqual(self.client.get("/settings").json()["mode"], "normal")

@@ -1,4 +1,4 @@
-// NOAA NOMADS の GRIB filter から GFS の地上10m風と全層雲量を取得する。
+// NOAA NOMADS の GRIB filter から GFS の雲の高さの風と全層雲量を取得する。
 // 注意: NOMADS の OpenDAP (DODS) は 2025 年に廃止済み (SCN 25-81)。
 // filter エンドポイントで変数・高度を絞った小さな GRIB2 を取得し、
 // 自前のデコーダ (grib2.ts) で展開する。
@@ -141,14 +141,17 @@ export function fetchGfsCloud(signal: AbortSignal, target: Date = new Date()): P
   );
 }
 
-// target に最も近い 3 時間の区切りの地上10m風を約 160KB で取得する
+// 雲を流すのに使う風の高さ。雲のかたまりを運ぶ流れに近い 700 hPa (高さ約 3km) にする
+const CLOUD_WIND_LEVEL_HPA = 700;
+
+// target に最も近い 3 時間の区切りの、雲の高さの風を取得する
 export function fetchGfsWind(signal: AbortSignal, target: Date = new Date()): Promise<GfsRecord[]> {
   return fetchFromLatestRun(
     target,
-    (run) => filterUrl('1p00', run, target, { var_UGRD: 'on', var_VGRD: 'on', lev_10_m_above_ground: 'on' }),
+    (run) => filterUrl('1p00', run, target, { var_UGRD: 'on', var_VGRD: 'on', [`lev_${CLOUD_WIND_LEVEL_HPA}_mb`]: 'on' }),
     (messages) => {
       const windMessage = (parameterNumber: number): Grib2Message | undefined =>
-        messages.find((m) => m.parameterCategory === 2 && m.parameterNumber === parameterNumber && m.levelType === 103);
+        messages.find((m) => m.parameterCategory === 2 && m.parameterNumber === parameterNumber && m.levelType === 100 && m.levelValue === CLOUD_WIND_LEVEL_HPA * 100);
       const uMsg = windMessage(2);
       const vMsg = windMessage(3);
       if (!uMsg || !vMsg) return null;

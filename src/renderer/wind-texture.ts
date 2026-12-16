@@ -38,10 +38,11 @@ export function createWindUniforms(): WindUniforms {
   };
 }
 
-export function updateWindUniforms(uniforms: WindUniforms, wind: WindField): void {
-  const texture = createWindDataTexture(wind);
+// wind が null なら風をなくす
+export function updateWindUniforms(uniforms: WindUniforms, wind: WindField | null): void {
   uniforms.uWind.value?.dispose();
-  uniforms.uWind.value = texture;
+  uniforms.uWind.value = wind && createWindDataTexture(wind);
+  if (!wind) return;
   uniforms.uGrid.value.set(wind.lo1, wind.la1, wind.dx, wind.dy);
   uniforms.uGridSize.value.set(wind.nx, wind.ny);
 }

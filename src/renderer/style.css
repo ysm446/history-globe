@@ -135,7 +135,6 @@ a:hover {
 #weather-status,
 #camera-panel,
 #tour-panel,
-#layer-info,
 #population-legend,
 #screenshot-toast,
 #music-popup,
@@ -156,7 +155,6 @@ a:hover {
 #weather-status,
 #camera-panel,
 #tour-panel,
-#layer-info,
 #music-popup,
 #settings::before,
 #key-help::before {
@@ -1383,7 +1381,8 @@ body.recording-hide-cursor * {
   font-size: 13px;
 }
 
-#tour-list {
+#tour-list,
+#cloud-set-list {
   display: grid;
   gap: 2px;
   margin: 0;
@@ -1460,6 +1459,24 @@ body.recording-hide-cursor * {
 .tour-delete.confirm:hover:not(:disabled) {
   color: var(--warn);
   border-color: var(--warn);
+}
+
+/* 設定の「雲」の一覧。選んでいるセットを枠で示し、名前を変える間は欄に替える */
+#cloud-set-list {
+  margin-bottom: 8px;
+}
+
+#cloud-set-list .tour-item[aria-current] .tour-play {
+  border-color: var(--line);
+}
+
+.cloud-set-rename {
+  flex: 1;
+  min-width: 0;
+}
+
+#cloud-set-status.warn {
+  color: var(--warn);
 }
 
 .tour-note {
@@ -1570,30 +1587,7 @@ body.hide-tour-panel #tour-panel {
   white-space: nowrap;
 }
 
-/* 取得中の知らせ。一つずつ、左にくるくる回る印を付けて縦に並べる */
-#loading-status {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-}
-
-#loading-status[hidden] {
-  display: none;
-}
-
-.loading-item {
-  padding: 4px 12px;
-  color: var(--text-2);
-  font-size: 12px;
-  white-space: nowrap;
-  background: var(--panel);
-  border-radius: 8px;
-  box-shadow: var(--panel-glow);
-  backdrop-filter: var(--glass);
-}
-
-.loading-item::before,
+/* 読み込み中の知らせの、左でくるくる回る印 */
 #view-status.loading::before {
   content: '';
   display: inline-block;
@@ -1617,35 +1611,6 @@ body.hide-tour-panel #tour-panel {
   50% {
     opacity: 0.3;
   }
-}
-
-#layer-info {
-  max-width: 280px;
-  padding: 6px 12px;
-  color: var(--text-2);
-  font-size: 13px;
-  background: var(--panel);
-  border-radius: 8px;
-  pointer-events: none;
-}
-
-.legend-bar {
-  height: 5px;
-  border-radius: 3px;
-}
-
-.legend-scale {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 3px;
-}
-
-#layer-source {
-  font-size: 11px;
-}
-
-#layer-source.warn {
-  color: var(--warn);
 }
 
 /* 人口の分布の凡例。目盛りは密度の位置に置く */
@@ -2276,9 +2241,6 @@ label[data-help] {
   }
 }
 
-/* 左下に置くと左上のパネルに重なる高さでは、右の列にまとめる。
-   境目は詳細のパネルの開閉で変わるので、メディアクエリでは書けない (main.ts の syncPanelColumn) */
-
 /* 狭い画面では下にまとめ、地球を残りの領域の中央に寄せる (main.ts の PANEL_OVERLAP_WIDTH) */
 @media (max-width: 900px) {
   /* 下はパネルで埋まるので、右上のアイコンの下に置く */
@@ -2312,12 +2274,6 @@ label[data-help] {
     gap: 8px;
     overflow-y: auto;
   }
-
-  
-
-  #layer-info {
-    display: none;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2326,7 +2282,6 @@ label[data-help] {
   }
 
   /* 回さず、ゆっくり明滅させる */
-  .loading-item::before,
   #view-status.loading::before {
     animation: loading-pulse 1.6s ease-in-out infinite;
   }

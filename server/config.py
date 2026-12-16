@@ -14,6 +14,7 @@ TOURS_FILE = DATA_DIR / "tours.json"
 DEFAULT_SETTINGS = {
     "location": None,
     "mode": "normal",
+    "cloud_set": None,  # 表示する雲のセットの id (雲のストック)。None は一覧の最初のセット
     "graphics": {
         "fps_limit": 0,  # 0 はモニターのリフレッシュレートに合わせる
         "render_scale": 100,
@@ -91,7 +92,7 @@ def load_settings() -> dict:
     graphics = {**DEFAULT_SETTINGS["graphics"], **saved.get("graphics", {})}
     panels = {**DEFAULT_SETTINGS["panels"], **saved.get("panels", {})}
     settings = {**DEFAULT_SETTINGS, **saved, "graphics": graphics, "panels": panels}
-    # 風速モードはなくなった。以前の設定ファイルに残っていたら通常モードにする
+    # 風速モードはなくなった。以前の設定ファイルに残っていたら雲なしのモードにする
     if settings["mode"] not in ("normal", "weather"):
         settings["mode"] = "normal"
     return settings

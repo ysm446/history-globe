@@ -61,6 +61,10 @@ class ModeUpdate(BaseModel):
     mode: Literal["normal", "weather"]
 
 
+class CloudSetUpdate(BaseModel):
+    id: str | None = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")  # 表示する雲のセット。None は一覧の最初のセット
+
+
 class PanelsUpdate(BaseModel):
     camera: bool
     tours: bool = True  # ツアーのパネル。以前の画面から送られても受け付けるよう、省いたときは開いている
@@ -159,6 +163,11 @@ def put_settings(update: SettingsUpdate) -> dict:
 @app.put("/settings/mode")
 def put_mode(update: ModeUpdate) -> dict:
     return update_settings({"mode": update.mode})
+
+
+@app.put("/settings/cloud-set")
+def put_cloud_set(update: CloudSetUpdate) -> dict:
+    return update_settings({"cloud_set": update.id})
 
 
 @app.put("/settings/graphics")

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { parseByteRange } from './byte-range';
+import { CloudStock, type CloudSetMeta } from './cloud-stock';
 import { nearestStepStamp, parsePastTime } from './gfs-time';
 import { fetchGfsCloud, fetchGfsWind } from './nomads';
 import { backendRequest, startBackend, stopBackend } from './backend';
@@ -56,43 +57,6 @@ async function prunePast(dir: string): Promise<void> {
   }
 }
 
-// 過去の風は、一番近い 3 時間の区切りのものを使う。取得できなければ records が null
-async function getPastWind(at: Date): Promise<unknown> {
-  const dir = path.join(dataDir(), 'wind-cache', 'past');
-  const filePath = path.join(dir, `${nearestStepStamp(at)}.json`);
-  if (Number.isFinite(await fileAgeMs(filePath))) return { source: 'cache', records: await readJson(filePath) };
-  try {
-    const records = await fetchGfsWind(AbortSignal.timeout(GFS_FETCH_TIMEOUT_MS), at);
-    await writeFileAtomic(filePath, JSON.stringify(records));
-    await prunePast(dir);
-    return { source: 'nomads', records };
-  } catch (err) {
-    console.error('past wind fetch failed', err);
-    return { source: 'unavailable', records: null };
-  }
-}
-
-// 風データの探索順: 新しいキャッシュ → NOMADS → 古いキャッシュ → アプリ同梱サンプル
-ipcMain.handle('wind:get', async (_event, at?: unknown) => {
-  if (at !== undefined) return getPastWind(parsePastTime(at));
-  const cachePath = path.join(dataDir(), 'wind-cache', 'current-wind.json');
-  const cacheAge = await fileAgeMs(cachePath);
-  if (cacheAge < GFS_MAX_AGE_MS) return { source: 'cache', records: await readJson(cachePath) };
-
-  try {
-    const records = await fetchGfsWind(AbortSignal.timeout(GFS_FETCH_TIMEOUT_MS));
-    await writeFileAtomic(cachePath, JSON.stringify(records));
-    return { source: 'nomads', records };
-  } catch (err) {
-    console.error('wind fetch failed', err);
-  }
-  if (Number.isFinite(cacheAge)) return { source: 'stale', records: await readJson(cachePath) };
-  return {
-    source: 'sample',
-    records: await readJson(path.join(app.getAppPath(), 'assets', 'data', 'current-wind.json')),
-  };
-});
-
 function cloudCachePath(name: string): string {
   return path.join(dataDir(), 'cloud-cache', name);
 }
@@ -116,26 +80,6 @@ async function ensureGfsCloud(): Promise<boolean> {
   }
 }
 
-// 衛星の雲マップを取れないときは、GFS だけで表示する。経度 0 度始まりなので -180 度始まりへ回す
-async function readGfsFallback(name = 'current-cloud'): Promise<unknown> {
-  const meta = (await readJson(cloudCachePath(`${name}.json`))) as {
-    nx: number;
-    ny: number;
-    refTime: string;
-    forecastTime: number;
-  };
-  const raw = await fs.promises.readFile(cloudCachePath(`${name}.bin`));
-  const data = new Uint8Array(raw.length);
-  const half = meta.nx / 2;
-  for (let y = 0; y < meta.ny; y++) {
-    const row = y * meta.nx;
-    data.set(raw.subarray(row + half, row + meta.nx), row);
-    data.set(raw.subarray(row, row + half), row + half);
-  }
-  const validMs = new Date(meta.refTime).getTime() + meta.forecastTime * 3600_000;
-  return { source: 'gfs', nx: meta.nx, ny: meta.ny, validTime: new Date(validMs).toISOString(), stale: false, data };
-}
-
 // 過去の時刻の GFS の雲量を用意する。返すのは cloud-cache/past の中の名前で、取得できなければ null
 async function ensurePastGfsCloud(at: Date): Promise<string | null> {
   const name = `gfs-${nearestStepStamp(at)}`;
@@ -152,44 +96,61 @@ async function ensurePastGfsCloud(at: Date): Promise<string | null> {
   }
 }
 
-// 過去の雲は、一番近い 1 時間の衛星画像から作る。GFS は今の雲マップと同じ補助に使う
-async function getPastClouds(at: Date): Promise<unknown> {
-  const gfs = await ensurePastGfsCloud(at);
-  try {
-    const params = new URLSearchParams({ at: at.toISOString(), ...(gfs ? { gfs } : {}) });
-    const sat = (await backendRequest(`/clouds/satellite?${params.toString()}`)) as {
-      nx: number;
-      ny: number;
-      valid_time: string;
-      file: string;
-    };
-    const data = new Uint8Array(await fs.promises.readFile(cloudCachePath(`past/${sat.file}`)));
-    return { source: 'satellite', nx: sat.nx, ny: sat.ny, validTime: sat.valid_time, stale: false, data };
-  } catch (err) {
-    console.error('past satellite cloud failed', err);
-    return gfs ? readGfsFallback(`past/${gfs}`) : null;
-  } finally {
-    await prunePast(cloudCachePath('past'));
-  }
+// 雲のストック (cloud-stock.ts)。同梱のセットは assets/clouds、取得したセットは data/cloud-stock に置く
+function cloudStock(): CloudStock {
+  return new CloudStock(path.join(app.getAppPath(), 'assets', 'clouds'), path.join(dataDir(), 'cloud-stock'));
 }
 
-ipcMain.handle('clouds:get', async (_event, at?: unknown) => {
-  if (at !== undefined) return getPastClouds(parsePastTime(at));
-  const hasGfs = await ensureGfsCloud();
+interface SatelliteMap {
+  nx: number;
+  ny: number;
+  valid_time: string;
+  stale?: boolean; // 取得に失敗して前回の衛星データを使っている
+  file?: string; // 過去の時刻のときの、cloud-cache/past の中の名前
+}
+
+// 衛星画像から雲マップを作り、同じ時刻の風と 1 セットにしてストックに加える。
+// at を省くと今の雲。at は過去の時刻 (同梱するセットを作るときに使う。画面からは渡さない)
+async function captureCloudSet(at?: Date): Promise<CloudSetMeta> {
+  let sat: SatelliteMap;
+  let filePath: string;
   try {
-    const sat = (await backendRequest('/clouds/satellite')) as {
-      nx: number;
-      ny: number;
-      valid_time: string;
-      stale: boolean;
-    };
-    const data = new Uint8Array(await fs.promises.readFile(cloudCachePath('current-sat.bin')));
-    return { source: 'satellite', nx: sat.nx, ny: sat.ny, validTime: sat.valid_time, stale: sat.stale, data };
+    if (at) {
+      const gfs = await ensurePastGfsCloud(at);
+      const params = new URLSearchParams({ at: at.toISOString(), ...(gfs ? { gfs } : {}) });
+      sat = (await backendRequest(`/clouds/satellite?${params.toString()}`)) as SatelliteMap;
+      filePath = cloudCachePath(`past/${sat.file}`);
+    } else {
+      await ensureGfsCloud();
+      sat = (await backendRequest('/clouds/satellite')) as SatelliteMap;
+      filePath = cloudCachePath('current-sat.bin');
+    }
   } catch (err) {
     console.error('satellite cloud failed', err);
+    throw new Error('衛星の雲の画像を取得できませんでした');
   }
-  return hasGfs ? readGfsFallback() : null;
-});
+  if (sat.stale) throw new Error('新しい衛星の雲の画像を取得できませんでした');
+  const data = new Uint8Array(await fs.promises.readFile(filePath));
+  const validTime = new Date(sat.valid_time);
+  // 風を取れなくても雲は置く (そのセットは流れない)
+  let wind: unknown | null = null;
+  try {
+    wind = await fetchGfsWind(AbortSignal.timeout(GFS_FETCH_TIMEOUT_MS), validTime);
+  } catch (err) {
+    console.error('cloud wind fetch failed', err);
+  }
+  if (at) await prunePast(cloudCachePath('past'));
+  return cloudStock().save({ validTime, nx: sat.nx, ny: sat.ny, data, wind });
+}
+
+ipcMain.handle('cloud-sets:list', () => cloudStock().list());
+ipcMain.handle('cloud-sets:load', (_event, id: string) => cloudStock().load(String(id)));
+ipcMain.handle('cloud-sets:capture', (_event, at?: unknown) => captureCloudSet(at === undefined ? undefined : parsePastTime(at)));
+ipcMain.handle('cloud-sets:rename', (_event, id: string, name: string) => cloudStock().rename(String(id), String(name)));
+ipcMain.handle('cloud-sets:delete', (_event, id: string) => cloudStock().delete(String(id)));
+ipcMain.handle('cloud-sets:select', (_event, id: string | null) =>
+  backendRequest('/settings/cloud-set', jsonPut({ id })),
+);
 
 // 同梱の地球の画像。名前は固定の一覧からだけ受け付ける
 const TEXTURES: Record<string, string> = {

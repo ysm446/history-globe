@@ -1,15 +1,19 @@
-interface WindResult {
-  source: 'cache' | 'nomads' | 'stale' | 'sample' | 'unavailable'; // unavailable は過去の風を取得できなかったとき
-  records: unknown;
-}
-
-interface CloudResult {
-  source: 'satellite' | 'gfs';
+// 雲のストックの 1 セット (src/main/cloud-stock.ts の CloudSetMeta)
+interface CloudSetMeta {
+  id: string;
+  name: string;
+  validTime: string; // 雲と風の時刻 (ISO 8601)
   nx: number;
   ny: number;
-  validTime: string;
-  stale: boolean; // 取得に失敗して前回の衛星データを使っている
+  createdAt: string;
+  bundled: boolean; // アプリに同梱したセット。名前の変更と削除はできない
+  hasWind: boolean;
+}
+
+interface CloudSet {
+  meta: CloudSetMeta;
   data: Uint8Array; // 1 行目が北端、左端が経度 -180 度
+  wind: unknown | null; // GFS の風。ないセットは流れない
 }
 
 type MapMode = 'normal' | 'weather';
@@ -43,7 +47,7 @@ interface GraphicsSettings {
   auto_exposure: boolean;
   exposure_compensation: number; // 露出補正 (EV。-2〜2)
   focal_length: number; // カメラの焦点距離。フルサイズ換算 (mm。14〜70。0.1 刻み)
-  depth_of_field: boolean; // 被写界深度 (通常・天気モード)
+  depth_of_field: boolean; // 被写界深度
   f_number: number; // レンズの F 値 (1.4〜22。1/3 段の値)。被写界深度のぼけの強さに効く
   globe_size: number; // 被写界深度で地球を見立てる地球儀の直径 (m。0.3〜32)
   show_fps: boolean;
@@ -52,7 +56,7 @@ interface GraphicsSettings {
   show_city_labels: boolean; // 地球儀の上の都市のラベル
   show_country_labels: boolean; // 地球儀の上の国名と国旗
   show_terrain_labels: boolean; // 地球儀の上の地形の名前 (山脈、砂漠など) と山の頂
-  show_population: boolean; // 地表に重ねる人口の分布 (通常・天気モード)
+  show_population: boolean; // 地表に重ねる人口の分布
   population_style: PopulationStyle; // 人口の分布の描き方
   show_planet_labels: boolean; // 惑星の点の横の名前
   show_constellations: boolean; // 星座の線
@@ -118,6 +122,7 @@ interface CameraBookmark {
 interface AppSettings {
   location: WeatherLocation | null;
   mode?: MapMode;
+  cloud_set?: string | null; // 表示する雲のセットの id。null は一覧の最初のセット
   graphics?: GraphicsSettings;
   panels?: PanelSettings;
   audio_file?: string | null; // 設定画面で選んだ音源のパス
@@ -128,8 +133,13 @@ interface AppSettings {
 interface Window {
   __historyGlobeDebug: { demoTimeScale: number; [key: string]: unknown }; // 動作検証用
   weatherApi: {
-    getWind(at?: string): Promise<WindResult>;
-    getClouds(at?: string): Promise<CloudResult | null>;
+    // 雲のストック。rename と delete は変えたあとの一覧を返す
+    listCloudSets(): Promise<CloudSetMeta[]>;
+    loadCloudSet(id: string): Promise<CloudSet>;
+    captureCloudSet(at?: string): Promise<CloudSetMeta>; // いまの雲を取得してストックに加える
+    renameCloudSet(id: string, name: string): Promise<CloudSetMeta[]>;
+    deleteCloudSet(id: string): Promise<CloudSetMeta[]>;
+    selectCloudSet(id: string | null): Promise<AppSettings>;
     setMode(mode: MapMode): Promise<unknown>;
     setGraphics(graphics: GraphicsSettings): Promise<AppSettings>;
     setPanels(panels: PanelSettings): Promise<AppSettings>;

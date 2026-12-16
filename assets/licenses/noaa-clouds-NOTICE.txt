@@ -1,0 +1,11 @@
+assets/clouds/ の雲と風のデータについて
+
+雲 (cloud.bin.gz): NOAA の全球衛星合成画像 GMGSI (Global Mosaic of Geostationary Satellite Imagery、
+赤外) と NOAA GFS の全層雲量をもとに、このアプリで加工して作ったものです。元のデータそのものではありません。
+風 (wind.json.gz): NOAA GFS の 700 hPa の風 (1 度格子) を、値を丸めて JSON にしたものです。
+
+元のデータは NOAA Open Data Dissemination (NODD) で公開されており、CC0 1.0 で利用の制限はありません。
+NOAA がこのアプリやデータの使い方を承認、推奨しているわけではありません。
+
+GMGSI: https://registry.opendata.aws/noaa-gmgsi/
+GFS:   https://registry.opendata.aws/noaa-gfs-bdp-pds/
