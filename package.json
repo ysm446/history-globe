@@ -1,7 +1,7 @@
 {
-  "name": "weather-globe",
+  "name": "history-globe",
   "version": "0.1.0",
-  "description": "手元で回せる地球儀で、天気と世界を眺めるデスクトップアプリ (Electron + Three.js + Python)",
+  "description": "手元で回せる地球儀で、文明や国の興亡を過去から現在までたどるデスクトップアプリ (Electron + Three.js + Python)",
   "main": "dist/main.js",
   "private": true,
   "scripts": {

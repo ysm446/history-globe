@@ -24,7 +24,7 @@ export function initMusicPlayer(openSettings: () => void) {
   audio.preload = 'none';
   // 録画で Web Audio に通すとき、別の生成元 (weather-audio://) の音でも無音にならないよう CORS で読む
   audio.crossOrigin = 'anonymous';
-  window.__weatherGlobeDebug.music = audio;
+  window.__historyGlobeDebug.music = audio;
   let file: string | null = null;
   let loads = 0;
   let hideTimer = 0;

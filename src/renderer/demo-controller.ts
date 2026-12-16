@@ -127,7 +127,7 @@ export function initDemo(
       legs++;
     }
     const seconds = steps.shift()!();
-    timer = window.setTimeout(runStep, seconds * 1000 * window.__weatherGlobeDebug.demoTimeScale);
+    timer = window.setTimeout(runStep, seconds * 1000 * window.__historyGlobeDebug.demoTimeScale);
   }
 
   function wake(): void {

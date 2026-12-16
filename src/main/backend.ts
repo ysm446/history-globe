@@ -50,8 +50,8 @@ async function launch(root: string, dataDir: string): Promise<void> {
       env: {
         ...process.env,
         PYTHONUTF8: '1',
-        WEATHER_GLOBE_WATCH_STDIN: '1',
-        WEATHER_GLOBE_DATA_DIR: dataDir,
+        HISTORY_GLOBE_WATCH_STDIN: '1',
+        HISTORY_GLOBE_DATA_DIR: dataDir,
       },
     },
   );

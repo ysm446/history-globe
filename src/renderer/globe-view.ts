@@ -2137,7 +2137,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
   });
 
   // 動作検証用: 太陽や月が地球の横に見える位置へカメラを動かす
-  window.__weatherGlobeDebug = {
+  window.__historyGlobeDebug = {
     exposure: () => exposure,
     cloudProgress: () => earth.cloudProgress,
     camera,

@@ -136,7 +136,7 @@ async function init(): Promise<void> {
   initKeyHelp();
   const { applyPanels, showPanels } = initPanelFolds();
   const globe = initGlobe(selectCity, (next) => showView(next));
-  window.__weatherGlobeDebug.renderHourly = renderHourly;
+  window.__historyGlobeDebug.renderHourly = renderHourly;
   const mapLayers = initMapLayers(globe);
   // 右下の「表示」のメニュー。設定の「表示」と同じ値を切り替えて保存する
   const displayMenu = initDisplayMenu((changes) => changeGraphics(changes));

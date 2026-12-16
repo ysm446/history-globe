@@ -116,7 +116,7 @@ const camera = {
 };
 
 function createServer(): McpServer {
-  const server = new McpServer({ name: 'weather-globe', version: '0.1.0' });
+  const server = new McpServer({ name: 'history-globe', version: '0.1.0' });
   server.registerTool(
     'get_view',
     { description: '今の視点 (地球、地域、太陽系)、表示モード、カメラの中心と高さ、表示中の時刻、中心での太陽の高さ、ツアーの進み具合を返す。', inputSchema: {} },

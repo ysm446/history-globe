@@ -1,34 +1,24 @@
-# template
+# history-globe
 
-新しいプロジェクトを始めるときの雛形です。AI エージェント向けのプロジェクトルールと、計画・進捗を管理するドキュメントの骨組みを含みます。
+手元で回せる地球儀の上で、文明や国の興亡を過去から現在までたどるデスクトップアプリ(Electron + Three.js)。
 
-## 使い方
+weather-globe のコピーから作り替えている途中で、今はまだ天気の機能が残っている。目的と予定は次の文書を参照。
 
-1. このリポジトリをコピー、またはテンプレートとして新しいリポジトリを作成する。
-2. この `README.md` をプロジェクトの説明に書き換える。
-3. `docs/plan/goals.md` にプロジェクトの目的と完成形を書く。
-4. `docs/plan/plan.md` に実装方針と優先順位を書く。
-5. `AGENTS.md` のルール(コマンド実行、検証など)をプロジェクトに合わせて調整する。
+- [docs/plan/goals.md](docs/plan/goals.md) — 目的、完成形、重視する価値
+- [docs/plan/plan.md](docs/plan/plan.md) — 実装方針、手順、未決定のこと
+- [docs/plan/progress.md](docs/plan/progress.md) — 進捗と注意点
+- [docs/changelog.md](docs/changelog.md) — 変更履歴
 
-## 構成
+## 起動
+
+`start.bat` を実行する。初回は Python の仮想環境と Node のパッケージを用意し、ビルドしてから起動する。
+
+## 開発
 
 ```
-.
-├── AGENTS.md          エージェント向けプロジェクトルール(正本)
-├── CLAUDE.md          Claude Code 用の入口(AGENTS.md を読み込む)
-├── CHANGELOG.md       ユーザー向け変更の履歴
-├── README.md
-└── docs/
-    └── plan/
-        ├── goals.md       目的、完成形、重視する価値
-        ├── plan.md        実装方針、優先順位、今後の予定
-        └── progress.md    進捗、完了・未完了の作業、注意点
+npm run build   型検査とビルド
+npm start       起動
+npm test        テスト
 ```
 
-`docs/reference/`(設計資料、仕様メモ、調査資料)と `docs/design/`(実装の設計ガイド)は、必要になった時点で作成します。
-
-## ドキュメントのルール
-
-- `docs/**/*.md` には、本文の先頭付近に作成日時と更新日時を `YYYY-MM-DD HH:MM` 形式で書く。
-- ユーザー向けの変更は `CHANGELOG.md` に日本語で記録する。
-- 詳細は [AGENTS.md](AGENTS.md) を参照。
+エージェント向けのルールは [AGENTS.md](AGENTS.md) にある。

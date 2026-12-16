@@ -23,7 +23,7 @@ def _watch_parent() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    if os.environ.get("WEATHER_GLOBE_WATCH_STDIN"):
+    if os.environ.get("HISTORY_GLOBE_WATCH_STDIN"):
         threading.Thread(target=_watch_parent, daemon=True).start()
     yield
 

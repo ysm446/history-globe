@@ -1,6 +1,6 @@
 // Wikidata と Wikipedia から情報を集めるビルド用スクリプトの共通部分 (build-river-info.mjs、build-lake-info.mjs)。
 // 数値と国は Wikidata (CC0)、説明は日本語版 Wikipedia (CC BY-SA 4.0) の記事の冒頭
-const USER_AGENT = 'weather-globe-build/0.1 (build script; https://github.com/ysm446/tiny-earth)';
+const USER_AGENT = 'history-globe-build/0.1 (build script; https://github.com/ysm446/tiny-earth)';
 export const SUMMARY_MAX = 140; // 説明の最大の文字数。超えるときは文の切れ目で切る
 
 export async function getJson(url) {
