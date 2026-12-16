@@ -29,7 +29,8 @@ import { TerrainLabels } from './terrain-labels';
 import { TourCaption } from './tour-caption';
 import { TourPlayer, type TourScene } from './tour';
 import { TimedHighlights } from './timed-highlights';
-import { InvasionArrows, invasionArrows, invasionFact, revealSeconds, type InvasionData } from './invasion-arrows';
+import { InvasionArrows, invasionArrows, invasionFact, revealSeconds, widthStep, type InvasionData } from './invasion-arrows';
+import { hslToRgb } from './territory-colors';
 import { detailWindow } from './territory-detail';
 import { EventLabels } from './event-labels';
 import { eventWindow, HistoryEvents, HistoryWars, minLinksAt, sideFacts, warRecordsAt, type EventInfo, type HistoryEvent, type War } from './history-events';
@@ -559,6 +560,10 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
   let invasions: InvasionData = {};
   let invasionEvents: HistoryEvent[] = [];
   let invasionKey = '';
+  const ARROW_MIN_PX = 9; // 矢印の帯の、画面の上での太さの下限 (CSS ピクセル)
+  const ARROW_MAX_WIDTH_KM = 500;
+  const ARROW_SATURATION = 0.9;
+  const ARROW_LIGHTNESS = 0.66;
   // 年の進む速さ (1 秒あたりの年。止まっているときは 0)。矢印の伸びる速さを、年送りの速さに合わせるのに使う
   let yearRate = 0;
   let yearChangedAt = 0;
@@ -811,14 +816,25 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     }
     // 矢印は、名前を出す戦い (引いているときは記事の多いものだけ) に付ける。ハイライトがまとめて消されたら出し直す
     const minLinks = minLinksAt(apparentAltitude());
-    const key = `${highlights.clearCount}:${minLinks}:${solar.active ? '' : invasionEvents.map((event) => event.id).join(',')}`;
+    // 矢印の太さは、画面の上で ARROW_MIN_PX より細くならないようにする (カメラを引くほど太く、長くなる)
+    const kmPerPixel = ((cameraAltitude() / GLOBE_RADIUS) * EARTH_RADIUS_KM * 2 * Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, renderer.domElement.clientHeight);
+    const minWidthKm = widthStep(Math.min(ARROW_MAX_WIDTH_KM, kmPerPixel * ARROW_MIN_PX));
+    // 色は攻め込んだ国の領土の色。塗りより明るく鮮やかにして、領土の上でも見分けられるようにする
+    const colorOf = (entity: number): string | null => {
+      const paint = territoryLayer?.paintOf(entity, territoryNamesView);
+      if (!paint) return null;
+      const [r, g, b] = hslToRgb(paint.hue, ARROW_SATURATION, ARROW_LIGHTNESS);
+      return `#${[r, g, b].map((value) => Math.round(value * 255).toString(16).padStart(2, '0')).join('')}`;
+    };
+    // 毎フレーム求め直し (24 本までなので軽い)、戦い、太さ、色のどれかが変わったときだけ出し直す
+    const arrows = solar.active ? [] : invasionArrows(invasionEvents, invasions, { minLinks, minWidthKm, colorOf });
+    const key = `${highlights.clearCount}:${arrows.map((arrow) => arrow.key).join(',')}`;
     if (key !== invasionKey) {
       if (!invasionKey.startsWith(`${highlights.clearCount}:`)) invasionArrowsShown.forget();
       invasionKey = key;
       const moving = performance.now() - yearChangedAt < YEAR_RATE_GAP_MS ? yearRate : 0;
       // 戦いは、起きた年から eventWindow 年後まで出ている
-      const reveal = revealSeconds(moving, historyYear === null ? 1 : eventWindow(historyYear) + 1);
-      invasionArrowsShown.set(solar.active ? [] : invasionArrows(invasionEvents, invasions, minLinks), reveal);
+      invasionArrowsShown.set(arrows, revealSeconds(moving, historyYear === null ? 1 : eventWindow(historyYear) + 1));
     }
     earth.updateTerritory(dt);
   }

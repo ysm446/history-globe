@@ -599,6 +599,20 @@ export class TerritoryLayer {
     return this.groups[view].find((index) => this.data.records[index].e === entity) ?? -1;
   }
 
+  // 今の年の、その国 (entities の番号) の塗りの色 (色相は度、彩度と明るさは 0〜1)。出ていなければ null。
+  paintOf(entity: number, view: TerritoryView): { hue: number; saturation: number; lightness: number } | null {
+    let record = this.recordOf(entity, view);
+    if (record < 0) {
+      // 構成する国か、別の全体に含まれる全体 (どちらの表示にも、そのままでは出ていない)。
+      // その国の行か、それに属する行のうち、いちばん広いものの色にする
+      const member = this.groups.split.find((index) => this.data.records[index].e === entity || this.data.records[index].memberOf?.includes(entity));
+      if (member !== undefined) record = view === 'merged' ? (this.groups.owner.get(member) ?? member) : member;
+    }
+    if (record < 0) return null;
+    const paint = (view === 'split' ? this.paintSplit() : this.topPaint).get(record);
+    return paint ? { hue: displayHue(paint.hue), saturation: paint.saturation, lightness: paint.lightness } : null;
+  }
+
   // 今の年に、その地点を領土にしている国の行。なければ -1。重なっているときは狭いほう (上に描いているほう)
   recordAt(lon: number, lat: number, view: TerritoryView): number {
     const rows = this.groups[view];

@@ -22,11 +22,10 @@ test('近い 2 点はそのまま結び、遠い 2 点は大円に沿って点�
 test('出ている戦いの矢印を、優先する順に限りまで並べる', () => {
   const events = [battle('Q1', 40), battle('Q2', 10), battle('Q9', 50)];
   const all = invasionArrows(events, DATA);
-  assert.deepEqual(all.map((arrow) => arrow.key), ['Q1:3', 'Q2:4', 'Q2:5']);
-  assert.deepEqual(all[0].points[0], [48.3, 15]);
+  assert.deepEqual(all.map((arrow) => arrow.id), ['Q1:3', 'Q2:4', 'Q2:5']);
   assert.deepEqual(all[0].points[all[0].points.length - 1], [49.1, 16.8]);
-  assert.deepEqual(invasionArrows(events, DATA, 30).map((arrow) => arrow.key), ['Q1:3']);
-  assert.deepEqual(invasionArrows(events, DATA, 0, 2).map((arrow) => arrow.key), ['Q1:3', 'Q2:4']);
+  assert.deepEqual(invasionArrows(events, DATA, { minLinks: 30 }).map((arrow) => arrow.id), ['Q1:3']);
+  assert.deepEqual(invasionArrows(events, DATA, { limit: 2 }).map((arrow) => arrow.id), ['Q1:3', 'Q2:4']);
 });
 
 test('札の文は、持ち主ごとにまとめる', () => {
@@ -53,12 +52,12 @@ test('同じ矢印は出したままにし、要らなくなったものだけ�
   assert.equal(added.length, 3);
   arrows.set(invasionArrows(events, DATA));
   assert.equal(added.length, 3);
-  arrows.set(invasionArrows(events, DATA, 30));
+  arrows.set(invasionArrows(events, DATA, { minLinks: 30 }));
   assert.deepEqual(removed, ['[50,20]', '[52,10]']);
   assert.equal(arrows.count, 1);
   // まとめて消されたあとは、覚えている分を忘れて出し直す
   arrows.forget();
-  arrows.set(invasionArrows(events, DATA, 30));
+  arrows.set(invasionArrows(events, DATA, { minLinks: 30 }));
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(added.length, 4);
   // 作るのを待つ間に要らなくなったものは、できたらすぐに消す
@@ -76,4 +75,36 @@ test('矢印の伸びる時間は、年送りが速いほど短い', async () =>
   assert.ok(revealSeconds(4, 2) < revealSeconds(2, 2));
   assert.equal(revealSeconds(1000, 2), 0.25);
   assert.equal(revealSeconds(0.1, 2), 2);
+});
+
+test('カメラを引くと矢印は太くなり、短い矢印は根元を後ろへ延ばす', async () => {
+  const { arrowShape, distanceKm, widthStep } = await import('../src/renderer/invasion-arrows.ts');
+  const from: [number, number] = [48.3, 15];
+  const to: [number, number] = [49.1, 16.8];
+  const length = distanceKm(from, to);
+  assert.ok(length > 140 && length < 170);
+  // 寄っているときは、長さから決めた太さで、根元はそのまま
+  const near = arrowShape(from, to, 0);
+  assert.deepEqual(near.from, from);
+  assert.equal(near.width, 10);
+  // 引いているときは下限の太さになり、長さが太さの 6 倍になるまで、同じ向きの後ろへ延びる
+  const far = arrowShape(from, to, 100);
+  assert.equal(far.width, 100);
+  assert.ok(Math.abs(distanceKm(far.from, to) - 600) < 1);
+  assert.ok(Math.abs(distanceKm(far.from, from) + length - 600) < 1);
+  // 太さの下限は √2 倍刻み
+  assert.equal(widthStep(100), widthStep(105));
+  assert.notEqual(widthStep(100), widthStep(140));
+  assert.equal(widthStep(0), 0);
+});
+
+test('矢印は攻め込んだ国の色にし、太さや色が変わったら作り直す', () => {
+  const events = [battle('Q1', 40)];
+  const plain = invasionArrows(events, DATA);
+  const coloured = invasionArrows(events, DATA, { colorOf: (entity) => (entity === 3 ? '#3366ff' : null) });
+  assert.equal(coloured[0].color, '#3366ff');
+  assert.equal(coloured[0].id, plain[0].id);
+  assert.notEqual(coloured[0].key, plain[0].key);
+  assert.notEqual(invasionArrows(events, DATA, { minWidthKm: 100 })[0].key, plain[0].key);
+  assert.equal(invasionArrows([battle('Q2', 40)], DATA, { colorOf: () => null })[0].color, plain[0].color);
 });
