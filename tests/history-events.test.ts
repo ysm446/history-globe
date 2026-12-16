@@ -28,6 +28,9 @@ test('年の前後の出来事を、記事の多い順に返す', () => {
   assert.deepEqual(events.near(1601, 1).map((e) => e.name), ['関ヶ原の戦い']);
   assert.deepEqual(events.near(1608, 10), []);
   assert.deepEqual(events.near(1610, 10, 10).map((e) => e.name), ['関ヶ原の戦い', '大坂夏の陣', '小さな戦い']);
+  // すでに起きたものだけ
+  assert.deepEqual(events.near(1610, 10, 10, 0).map((e) => e.name), ['関ヶ原の戦い', '小さな戦い']);
+  assert.deepEqual(events.near(1601, 10, 0, 0), []);
 });
 
 test('引いているときは、記事の多い出来事だけ', () => {
@@ -47,4 +50,26 @@ test('同梱のデータは年の順で、座標と名前がそろっている',
   }
   const events = new HistoryEvents(document);
   assert.ok(events.near(1600, 40).some((e) => e.name === '関ヶ原の戦い'));
+});
+
+test('戦争中の国と、始まった戦争、終わった戦争', async () => {
+  const { HistoryWars } = await import('../src/renderer/history-events.ts');
+  const entities = [{ wikidata: 'Q1' }, { wikidata: 'Q2' }, { wikidata: 'Q1' }, { wikidata: 'Q3', relation: true }, { wikidata: null }];
+  const wars = new HistoryWars(
+    {
+      events: [],
+      wars: [
+        [1337, 1453, 128, '百年戦争', 'Q10', ['Q1', 'Q2']],
+        [1400, 1410, 20, '小さな戦争', 'Q11', ['Q2', 'Q3']],
+        [722, 1492, 91, '長すぎる一連の戦い', 'Q12', ['Q1', 'Q2']],
+        [1500, 1500, 30, '終わりの分からない戦争', 'Q13', ['Q1', 'Q2']],
+      ],
+    },
+    entities,
+  );
+  assert.equal(wars.count, 3);
+  assert.deepEqual([...wars.atWar(1405)].sort(), [[0, '百年戦争'], [1, '百年戦争'], [2, '百年戦争']]);
+  assert.deepEqual([...wars.atWar(1460)], []);
+  assert.deepEqual(wars.started(1336, 1337).map((war) => war.name), ['百年戦争']);
+  assert.deepEqual(wars.ended(1452, 1500).map((war) => war.name), ['百年戦争']);
 });

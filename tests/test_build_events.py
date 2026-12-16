@@ -43,6 +43,24 @@ class BuildEventsTest(unittest.TestCase):
         self.assertEqual([event[5] for event in events], ["Q1", "Q2"])
         self.assertEqual(events[0][:4], [-490, 35.37, 136.46, 20])
 
+    def test_wars_need_two_known_participants(self):
+        def war(item, name, start, end, participant):
+            base = "http://www.wikidata.org/entity/"
+            return {"item": base + item, "ja": name, "start": start, "end": end, "links": "30", "participant": base + participant}
+
+        wars = build_events.build_wars(
+            [
+                war("Q10", "百年戦争", "1337-01-01T00:00:00Z", "1453-01-01T00:00:00Z", "Q1"),
+                war("Q10", "百年戦争", "1337-01-01T00:00:00Z", "1453-01-01T00:00:00Z", "Q2"),
+                war("Q10", "百年戦争", "1337-01-01T00:00:00Z", "1453-01-01T00:00:00Z", "Q999"),
+                war("Q11", "相手の分からない戦争", "1500-01-01T00:00:00Z", "", "Q1"),
+                war("Q12", "終わりのない戦争", "-0264-01-01T00:00:00Z", "", "Q1"),
+                war("Q12", "終わりのない戦争", "-0264-01-01T00:00:00Z", "", "Q2"),
+            ],
+            {"Q1", "Q2"},
+        )
+        self.assertEqual(wars, [[-265, -265, 30, "終わりのない戦争", "Q12", ["Q1", "Q2"]], [1337, 1453, 30, "百年戦争", "Q10", ["Q1", "Q2"]]])
+
 
 if __name__ == "__main__":
     unittest.main()

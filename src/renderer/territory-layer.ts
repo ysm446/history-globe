@@ -8,6 +8,7 @@
 // どちらを見せるかは縮尺で決まる (globe-view.ts)。地球に貼るのは、この 2 枚を混ぜ、さらに前の年の絵から
 // 溶けるように切り替えた 1 枚 (年が変わるたびに、貼っていた絵を「前の絵」に回す)。
 // 色は sRGB の値のまま、色面の濃さを掛けた形 (乗算済み) で入っている
+import { pointInShape } from './territory-life';
 import * as THREE from 'three';
 import { labelPoint } from './label-point';
 import { assignHues, assignShades, displayHue, findNeighbours, hslToRgb } from './territory-colors';
@@ -30,6 +31,8 @@ const SHADES: ReadonlyArray<readonly [number, number]> = [
   [0, 0.15],
 ];
 
+const FLASH_STRENGTH = 0.55; // 持ち主が替わった所の光の強さ (0〜1)
+
 export type TerritoryView = 'merged' | 'split';
 
 export interface TerritoryName {
@@ -38,6 +41,7 @@ export interface TerritoryName {
   lon: number;
   lat: number;
   area: number; // km²
+  war?: string; // 戦争中なら、その戦争の名前
 }
 
 interface Paint {
@@ -74,12 +78,21 @@ uniform sampler2D uMerged;
 uniform sampler2D uSplit;
 uniform float uSplitAmount;
 uniform float uFade;
+uniform float uFlash;
 varying vec2 vUv;
 void main() {
   vec4 now = uSplitAmount <= 0.0 ? texture2D(uMerged, vUv)
     : uSplitAmount >= 1.0 ? texture2D(uSplit, vUv)
     : mix(texture2D(uMerged, vUv), texture2D(uSplit, vUv), uSplitAmount);
-  gl_FragColor = uFade >= 1.0 ? now : mix(texture2D(uPrevious, vUv), now, uFade);
+  if (uFade >= 1.0) {
+    gl_FragColor = now;
+    return;
+  }
+  vec4 previous = texture2D(uPrevious, vUv);
+  vec4 mixed = mix(previous, now, uFade);
+  // 持ち主が替わった所 (前の絵と色が違う所) を、溶ける間だけ白く光らせる
+  float changed = smoothstep(0.1, 0.35, distance(previous, now));
+  gl_FragColor = mix(mixed, vec4(1.0), changed * sin(3.14159265 * uFade) * uFlash);
 }`;
 
 function plainTarget(): THREE.WebGLRenderTarget {
@@ -102,6 +115,7 @@ export class TerritoryLayer {
   private readonly mixScene = new THREE.Scene();
   private readonly mixCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private fade = 1;
+  private flash = 0;
   private mixedSplit = -1; // 今の絵を作ったときの、分けたほうの割合
   private mixedKey = '';
   private draws = 0;
@@ -150,6 +164,7 @@ export class TerritoryLayer {
         uSplit: { value: null },
         uSplitAmount: { value: 0 },
         uFade: { value: 1 },
+        uFlash: { value: 0 },
       },
       vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
       fragmentShader: MIX_FRAGMENT,
@@ -167,11 +182,13 @@ export class TerritoryLayer {
     return this.outputs[this.shown].texture;
   }
 
-  // 見る年を決める。前の年と同じ顔ぶれなら何もしない。絵は update で描く
-  setYear(year: number): void {
+  // 見る年を決める。前の年と同じ顔ぶれなら何もしない。絵は update で描く。
+  // flash は、持ち主が替わった所を光らせるか (年が少し進んだとき。大きく飛んだときは全体が光るので付けない)
+  setYear(year: number, flash = false): void {
     const groups = this.data.groupsAt(year);
     const key = `${groups.merged.join(',')}|${groups.split.join(',')}`;
     if (key === this.yearKey) return;
+    this.flash = flash ? FLASH_STRENGTH : 0;
     this.yearKey = key;
     this.groups = groups;
     this.splitPaint = null;
@@ -207,6 +224,7 @@ export class TerritoryLayer {
     uniforms.uSplit.value = this.sources.split.target?.texture ?? null;
     uniforms.uSplitAmount.value = split;
     uniforms.uFade.value = this.fade;
+    uniforms.uFlash.value = this.flash;
     this.renderTo(this.outputs[this.shown], this.mixScene, this.mixCamera);
     return changed;
   }
@@ -317,7 +335,30 @@ export class TerritoryLayer {
   }
 
   // 今の年の国名と、名前を置く位置。広い国から順。同じ国の行が複数あるときは、広いほうだけ
-  names(view: TerritoryView): TerritoryName[] {
+  // 今の年の、その国 (entities の番号) の行。なければ -1。複数あるときは広いほう
+  recordOf(entity: number, view: TerritoryView): number {
+    return this.groups[view].find((index) => this.data.records[index].e === entity) ?? -1;
+  }
+
+  // 今の年に、その地点を領土にしている国の行。なければ -1。重なっているときは狭いほう (上に描いているほう)
+  recordAt(lon: number, lat: number, view: TerritoryView): number {
+    const rows = this.groups[view];
+    for (let i = rows.length - 1; i >= 0; i--) {
+      if (pointInShape(lon, lat, this.data.shape(rows[i]))) return rows[i];
+    }
+    return -1;
+  }
+
+  // atWar は、戦争中の国 (entities の番号) と戦争の名前。まとめた表示では、構成する国が戦争中なら全体も戦争中とする
+  names(view: TerritoryView, atWar?: ReadonlyMap<number, string>): TerritoryName[] {
+    const wars = new Map(atWar);
+    if (atWar && view === 'merged') {
+      for (const [member, top] of this.groups.owner) {
+        const war = atWar.get(this.data.records[member].e);
+        const whole = this.data.records[top].e;
+        if (war && !wars.has(whole)) wars.set(whole, war);
+      }
+    }
     const seen = new Set<number>();
     const names: TerritoryName[] = [];
     for (const index of this.groups[view]) {
@@ -329,7 +370,7 @@ export class TerritoryLayer {
         point = labelPoint(this.data.shape(index));
         this.points.set(index, point);
       }
-      names.push({ key: record.e, name: this.data.name(index), lon: point.lon, lat: point.lat, area: record.area });
+      names.push({ key: record.e, name: this.data.name(index), lon: point.lon, lat: point.lat, area: record.area, war: wars.get(record.e) });
     }
     return names;
   }

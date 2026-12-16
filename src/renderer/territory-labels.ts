@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { lonLatToVector3 } from './globe';
 import { placeLabels, type LabelBox } from './label-layout';
-import { applyLayout, ensureMeasured, shownBoxes, type ScreenLabel, type WorldToScreen } from './screen-labels';
+import { applyLayout, ensureMeasured, labelAt, shownBoxes, updateHover, type ScreenLabel, type WorldToScreen } from './screen-labels';
 import type { TerritoryName } from './territory-layer';
 
 // カメラの高さ (レンズの分を換算、地球の半径が 1) ごとの、出す国の広さの下限 (km²)。上から順に、この高さ以上なら
@@ -22,11 +22,13 @@ interface TerritoryLabel extends ScreenLabel {
   name: string;
   size: string; // 字の大きさのクラス (' large'、' medium'、'')
   area: number;
+  war: boolean; // 戦争中 (名前の左に剣の印を出す)
   world: THREE.Vector3;
 }
 
 export class TerritoryLabels {
   private labels: TerritoryLabel[] = [];
+  private hovered: TerritoryLabel | null = null;
 
   constructor(
     private readonly container: HTMLElement,
@@ -50,6 +52,11 @@ export class TerritoryLabels {
         previous.delete(entry.key);
         kept.area = entry.area;
         kept.world = lonLatToVector3(entry.lon, entry.lat, this.radius);
+        // 印は名前の外に重ねて置くので、幅は測り直さない
+        if (kept.war !== Boolean(entry.war)) {
+          kept.war = Boolean(entry.war);
+          kept.element.classList.toggle('at-war', kept.war);
+        }
         if (kept.size !== size) {
           kept.size = size;
           kept.element.classList.remove('large', 'medium');
@@ -59,7 +66,7 @@ export class TerritoryLabels {
         return kept;
       }
       const element = document.createElement('span');
-      element.className = `territory-label off${size}`;
+      element.className = `territory-label off${size}${entry.war ? ' at-war' : ''}`;
       element.textContent = entry.name;
       this.container.append(element);
       return {
@@ -68,6 +75,7 @@ export class TerritoryLabels {
         name: entry.name,
         size,
         area: entry.area,
+        war: Boolean(entry.war),
         world: lonLatToVector3(entry.lon, entry.lat, this.radius),
         width: 0,
         height: 0,
@@ -79,6 +87,13 @@ export class TerritoryLabels {
       };
     });
     for (const gone of previous.values()) gone.element.remove();
+  }
+
+  // 画面の点 (x, y) にある、出ている国の名前。乗せた名前を明るくし、詳しい情報の札を出すのに使う
+  pickAt(x: number, y: number): { key: number; name: string; box: LabelBox } | null {
+    const found = this.container.hidden ? null : labelAt(this.labels, x, y);
+    this.hovered = updateHover(this.hovered, found);
+    return found ? { key: found.key, name: found.name, box: found.box! } : null;
   }
 
   shownBoxes(): LabelBox[] {

@@ -164,13 +164,20 @@ const TEXTURES: Record<string, string> = {
 // 領土のデータ (assets/history。scripts/build-territories.py が作る)。頂点は gzip を解いて渡す
 ipcMain.handle('history:load', async () => {
   const dir = path.join(app.getAppPath(), 'assets', 'history');
-  const [document, packed, events] = await Promise.all([
+  const [document, packed, events, info] = await Promise.all([
     fs.promises.readFile(path.join(dir, 'territories.json'), 'utf8'),
     fs.promises.readFile(path.join(dir, 'territories.bin.gz')),
     // 出来事 (scripts/build-events.py が作る)。なくても領土は出す
     fs.promises.readFile(path.join(dir, 'events.json'), 'utf8').catch(() => '{"events":[]}'),
+    // 国の説明 (scripts/build-territory-info.py が作る)
+    fs.promises.readFile(path.join(dir, 'territory-info.json'), 'utf8').catch(() => '{"info":{}}'),
   ]);
-  return { document: JSON.parse(document), points: new Uint8Array(zlib.gunzipSync(packed)), events: JSON.parse(events) };
+  return {
+    document: JSON.parse(document),
+    points: new Uint8Array(zlib.gunzipSync(packed)),
+    events: JSON.parse(events),
+    info: JSON.parse(info).info as Record<string, { summary: string; wiki: string }>,
+  };
 });
 
 ipcMain.handle('texture:get', async (_event, name: string) => {

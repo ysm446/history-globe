@@ -78,7 +78,7 @@ export interface CountryInfo {
   wiki?: string;
 }
 
-export type InfoKind = 'river' | 'lake' | 'region' | 'peak' | 'city' | 'country';
+export type InfoKind = 'river' | 'lake' | 'region' | 'peak' | 'city' | 'country' | 'territory';
 
 export interface InfoTarget {
   kind: InfoKind;
@@ -88,6 +88,8 @@ export interface InfoTarget {
   category?: string; // 範囲の種類 (Natural Earth の FEATURECLA)
   color?: string; // 見出しの色 (範囲は地球の上の名前と同じ色)
   hint?: string; // 札の下に添える操作の案内 (都市は「クリックでこの都市へ移る」)
+  // 札の中身を呼び出し側で用意したもの (その年の国。年で中身が変わるので、鍵に年ごとの行を含める)
+  content?: { facts: [string, string][]; summary?: string };
 }
 
 // 範囲の種類 (Natural Earth の FEATURECLA) の日本語
@@ -110,7 +112,7 @@ const REGION_CATEGORY: Record<string, string> = {
 const numberText = (value: number): string => value.toLocaleString('ja-JP');
 
 // 1 万以上は「80.1万」のように万でまとめる
-function largeNumberText(value: number): string {
+export function largeNumberText(value: number): string {
   if (value < 10_000) return numberText(value);
   const man = value / 10_000;
   return `${man >= 100 ? Math.round(man).toLocaleString('ja-JP') : man.toFixed(1).replace(/\.0$/, '')}万`;
@@ -216,7 +218,8 @@ export class InfoCard {
   }
 
   private load(kind: InfoKind): Promise<void> {
-    const imports: Record<InfoKind, () => Promise<void>> = {
+    if (kind === 'territory') return Promise.resolve(); // 中身は呼び出し側が渡す
+    const imports: Record<Exclude<InfoKind, 'territory'>, () => Promise<void>> = {
       river: () => import('./data/river-info.json').then((m) => void (this.data.river = m.default as unknown as Record<string, RiverInfo>)),
       lake: () => import('./data/lake-info.json').then((m) => void (this.data.lake = m.default as unknown as Record<string, LakeInfo>)),
       region: () => import('./data/region-info.json').then((m) => void (this.data.region = m.default as unknown as Record<string, RegionInfo>)),
@@ -232,6 +235,8 @@ export class InfoCard {
   // 札に出す事実の並びと説明。データがなければ null
   private content(target: InfoTarget): { facts: [string, string][]; summary?: string } | null {
     switch (target.kind) {
+      case 'territory':
+        return target.content ?? null;
       case 'river': {
         const info = this.data.river?.[target.key];
         return info ? { facts: riverFacts(info), summary: info.summary } : null;
@@ -312,7 +317,8 @@ export class InfoCard {
     }
     const source = document.createElement('div');
     source.className = 'info-card-source';
-    source.textContent = summaryText ? '出典: Wikipedia、Wikidata' : '出典: Wikidata';
+    source.textContent =
+      target.kind === 'territory' ? (summaryText ? '出典: Cliopatria、Wikipedia' : '出典: Cliopatria') : summaryText ? '出典: Wikipedia、Wikidata' : '出典: Wikidata';
     parts.push(source);
     this.element.replaceChildren(...parts);
     this.element.hidden = false;

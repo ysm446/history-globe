@@ -23,13 +23,19 @@ import { stepFade } from './fade';
 import { Highlights, type HighlightSpec } from './highlights';
 import { CountryLabels } from './country-labels';
 import { samplePoints } from './feature-focus';
-import { InfoCard, type InfoTarget } from './info-card';
+import { InfoCard, largeNumberText, type InfoTarget } from './info-card';
+import type { LabelBox } from './label-layout';
 import { TerrainLabels } from './terrain-labels';
 import { TourCaption } from './tour-caption';
 import { TourPlayer, type TourScene } from './tour';
 import { TimedHighlights } from './timed-highlights';
 import { EventLabels } from './event-labels';
-import { eventWindow, HistoryEvents } from './history-events';
+import { eventWindow, HistoryEvents, HistoryWars } from './history-events';
+import { areaScore, FeedQueue, steppedForward, type FeedItem } from './history-feed';
+import { HistoryFeedView } from './history-feed-view';
+import { labelPoint } from './label-point';
+import { entitySpans, lifeEvents, lifeEventsBetween, type EntitySpan, type LifeEvent } from './territory-life';
+import { yearLabel } from './year-scale';
 import type { HistoryControl, HistorySetting, HistoryState } from './year-control';
 import { bearingDegrees, easeInOut, separationDegrees, wrapDegrees, type LonLat } from './math';
 import { initPopulationLegend } from './population';
@@ -541,10 +547,127 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
   // その年のあたりの出来事 (戦い)。データは領土と一緒に読み込む
   const eventLabels = new EventLabels(el('event-labels'), EARTH_SURFACE_RADIUS);
   let historyEvents: HistoryEvents | null = null;
+  let historyWars: HistoryWars | null = null;
   let eventsEnabled = true;
   let eventsStale = false;
   let eventsAt = 0; // 出来事を最後に置き直した時刻 (ms)
   const EVENT_LIMIT = 40; // 一度に用意する出来事の数 (記事の多い順)
+  // 年を進めたときに「いま起きたこと」として知らせる出来事 (戦い、国の成立と滅亡)。左下の速報欄と、その場所に一瞬出る印
+  const feedView = new HistoryFeedView(el('history-feed'), el('event-bursts'), EARTH_SURFACE_RADIUS);
+  const feedQueue = new FeedQueue();
+  let territories: Territories | null = null;
+  let territoryLife: LifeEvent[] | null = null; // 初めて年を進めたときに求める
+  let yearFlash = false; // 次に領土を描き直すとき、持ち主が替わった所を光らせるか
+  // 国の説明 (日本語版 Wikipedia の冒頭。元の名前がキー) と、国ごとの期間。名前に乗せたときの札に出す
+  let territoryInfo: Record<string, { summary: string; wiki: string }> = {};
+  let territorySpans: Map<number, EntitySpan> | null = null;
+  // クリックで選んだ国。領土を線で囲む。年を動かして形が変わったら囲み直し、その国がなくなったら消す
+  let selectedTerritory: { entity: number; record: number } | null = null;
+  const TERRITORY_OUTLINE_COLOR = '#fff3c4';
+
+  // 選んだ国の今の年の行。まとめた表示にない国 (構成する国) は、分けた表示から探す
+  function selectedTerritoryRecord(): number {
+    if (!selectedTerritory || !territoryLayer || historyYear === null) return -1;
+    const other: TerritoryView = territoryNamesView === 'merged' ? 'split' : 'merged';
+    const record = territoryLayer.recordOf(selectedTerritory.entity, territoryNamesView);
+    return record >= 0 ? record : territoryLayer.recordOf(selectedTerritory.entity, other);
+  }
+
+  // 囲みを今の年の形に合わせる。focus で、囲んだ領土が収まるようにカメラを寄せる (地域ビューの間だけ)
+  function syncSelectedTerritory(focus = false): void {
+    if (!selectedTerritory || !territories) return;
+    const record = selectedTerritoryRecord();
+    if (record < 0) {
+      selectedTerritory = null;
+      highlights.setPreview(null);
+      return;
+    }
+    if (record === selectedTerritory.record) return;
+    selectedTerritory.record = record;
+    const shape = territories.shape(record);
+    highlights.setAreaPreview(`territory:${record}`, shape, TERRITORY_OUTLINE_COLOR);
+    if (focus) focusFeature(samplePoints(shape.map((rings) => rings[0])));
+  }
+
+  function clearSelectedTerritory(): void {
+    if (!selectedTerritory) return;
+    selectedTerritory = null;
+    highlights.setPreview(null);
+  }
+
+  // 国の名前、または領土の中をクリックしたとき。同じ国をもう一度押すか、国のない所を押すと囲みを消す
+  function selectTerritory(entity: number | null): void {
+    if (entity === null || entity === selectedTerritory?.entity) {
+      clearSelectedTerritory();
+      return;
+    }
+    selectedTerritory = { entity, record: -1 };
+    syncSelectedTerritory(true);
+  }
+
+  // 名前に乗せたときの札の中身
+  function territoryCard(entity: number, name: string, box: LabelBox): InfoTarget | null {
+    if (!territories || !territoryLayer || historyYear === null) return null;
+    const data = territories;
+    territorySpans ??= entitySpans(data);
+    const span = territorySpans.get(entity);
+    if (!span) return null;
+    const from = data.records[span.first].from;
+    const to = data.records[span.last].to;
+    const facts: [string, string][] = [['期間', `${from <= data.firstYear ? '' : yearLabel(from)}〜${to >= data.lastYear ? '現在' : yearLabel(to)}`]];
+    const other: TerritoryView = territoryNamesView === 'merged' ? 'split' : 'merged';
+    let record = territoryLayer.recordOf(entity, territoryNamesView);
+    if (record < 0) record = territoryLayer.recordOf(entity, other);
+    if (record >= 0) facts.push([`${yearLabel(historyYear)}の広さ`, `${largeNumberText(Math.round(data.records[record].area))} km²`]);
+    const peak = data.records[span.peak];
+    if (span.peak !== record) facts.push(['最大の広さ', `${largeNumberText(Math.round(span.area))} km² (${yearLabel(peak.from)}ごろ)`]);
+    const war = eventsEnabled ? historyWars?.atWar(historyYear).get(entity) : undefined;
+    if (war) facts.push(['戦争中', war]);
+    const summary = territoryInfo[data.entities[entity].name]?.summary;
+    return {
+      kind: 'territory',
+      key: `${entity}:${record}:${war ?? ''}:${selectedTerritory?.entity === entity}`,
+      name,
+      box,
+      content: { facts, summary },
+      hint: selectedTerritory?.entity === entity ? 'クリックで囲みを消す' : 'クリックで領土を囲む',
+    };
+  }
+
+  // previous より後、year までに起きた出来事を、知らせる候補に入れる
+  function queueHappenings(previous: number, year: number): void {
+    const now = performance.now();
+    const items: FeedItem[] = [];
+    for (const event of historyEvents?.between(previous, year) ?? []) {
+      items.push({ key: event.id, kind: 'battle', year: event.year, name: event.name, score: event.links, lat: event.lat, lon: event.lon });
+    }
+    if (territories) {
+      const data = territories;
+      territoryLife ??= lifeEvents(data);
+      for (const life of lifeEventsBetween(territoryLife, previous, year)) {
+        const name = data.name(life.record);
+        // まとめた全体と構成する国が同じ名前で同時に成立することがあるので、名前でまとめる
+        items.push({ key: `${life.kind}:${name}:${life.year}`, kind: life.kind, year: life.year, name, score: areaScore(life.area), record: life.record });
+      }
+    }
+    for (const war of historyWars?.started(previous, year) ?? []) {
+      items.push({ key: `war:${war.id}`, kind: 'war', year: war.start, name: war.name, score: war.links });
+    }
+    for (const war of historyWars?.ended(previous, year) ?? []) {
+      items.push({ key: `peace:${war.id}`, kind: 'peace', year: war.end, name: war.name, score: war.links * 0.6 });
+    }
+    feedQueue.push(items, now);
+  }
+
+  // 毎フレーム呼ぶ。間が空いていれば、溜まった候補から 1 つ知らせる
+  function tellHappening(): void {
+    const now = performance.now();
+    const item = eventsEnabled && historyYear !== null ? feedQueue.pop(now) : null;
+    if (!item) return;
+    let place = item.lat !== undefined && item.lon !== undefined ? { lat: item.lat, lon: item.lon } : null;
+    if (!place && item.record !== undefined && territories) place = labelPoint(territories.shape(item.record));
+    feedView.add(item, place, now);
+  }
   let territoryMap = false; // 勢力図の表示 (色面を不透明にし、雲を出さない)
   let territoryLayer: TerritoryLayer | null = null;
   let territoryLoading: Promise<void> | null = null;
@@ -564,7 +687,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
 
   function showHistoryYear(): void {
     if (historyYear === null || !territoryLayer) return;
-    territoryLayer.setYear(historyYear);
+    territoryLayer.setYear(historyYear, yearFlash);
   }
 
   // 毎フレーム呼ぶ。縮尺に合わせてまとめた表示と分けた表示を入れ替え、見せるほうの画像を焼く
@@ -590,7 +713,8 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
       if (territoryNamesStale && now - territoryNamesAt >= TERRITORY_NAMES_INTERVAL_MS) {
         territoryNamesStale = false;
         territoryNamesAt = now;
-        territoryLabels.setNames(territoryLayer.names(view));
+        territoryLabels.setNames(territoryLayer.names(view, eventsEnabled ? historyWars?.atWar(historyYear) : undefined));
+        syncSelectedTerritory();
       }
     }
     // 出来事も、年送りの再生の間は間を置いて置き直す
@@ -598,25 +722,39 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     if (eventsStale && historyEvents && now - eventsAt >= TERRITORY_NAMES_INTERVAL_MS) {
       eventsStale = false;
       eventsAt = now;
-      eventLabels.setEvents(historyYear !== null && eventsEnabled ? historyEvents.near(historyYear, EVENT_LIMIT) : []);
+      // すでに起きた戦いだけを出す。年を進めると、その年に届いたときに現れる
+      eventLabels.setEvents(historyYear !== null && eventsEnabled ? historyEvents.near(historyYear, EVENT_LIMIT, eventWindow(historyYear), 0) : []);
     }
     earth.updateTerritory(dt);
   }
 
   // 領土のデータは、初めて過去の年を見るときに読み込む
   async function loadTerritories(): Promise<void> {
-    const { document: source, points, events } = await window.weatherApi.loadHistory();
+    const { document: source, points, events, info } = await window.weatherApi.loadHistory();
+    territoryInfo = info;
     historyEvents = new HistoryEvents(events);
+    historyWars = new HistoryWars(events, source.entities);
     eventsStale = true;
     const data = new Territories(source, new Int16Array(points.slice().buffer));
+    territories = data;
     territoryLayer = new TerritoryLayer(data, renderer);
     showHistoryYear();
   }
 
   function setHistoryYear(year: number | null): void {
+    const previous = historyYear;
     historyYear = year;
+    // 年が少し先へ進んだときだけ、起きた出来事を知らせ、持ち主が替わった所を光らせる
+    yearFlash = steppedForward(previous, year);
+    if (yearFlash && eventsEnabled) queueHappenings(previous!, year!);
+    else if (!yearFlash) feedQueue.clear();
+    if (year === null) {
+      feedView.clear();
+      clearSelectedTerritory();
+    }
     timedHighlights.setYear(year ?? LAST_YEAR);
     eventsStale = true;
+    territoryNamesStale = true; // 領土が変わらなくても、戦争中の印が変わることがある
     if (year !== null && !territoryLoading) {
       territoryLoading = loadTerritories().catch((err) => {
         console.error('territory data load failed', err);
@@ -1446,6 +1584,16 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
       focusPeak(hit.lon, hit.lat);
       return;
     }
+    // 過去の年を見ている間は、国の名前か領土の中を押すと、その国を囲む
+    if (!hit && historyYear !== null && territoryLayer) {
+      selectedFeature = null;
+      const label = territoryLabels.pickAt(event.clientX, event.clientY);
+      const ground = label ? null : groundUnderPointer(event);
+      const record = ground ? territoryLayer.recordAt(ground.lon, ground.lat, territoryNamesView) : -1;
+      selectTerritory(label ? label.key : record >= 0 && territories ? territories.records[record].e : null);
+      return;
+    }
+    clearSelectedTerritory();
     // 地形の名前がなければ国名を探す (国名は地形の名前より下に置いている)
     const country = hit ? null : countryLabels.pickAt(event.clientX, event.clientY);
     const picked = hit ?? (country ? { kind: 'country' as const, key: country.a3 } : null);
@@ -1510,6 +1658,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
   }
   window.addEventListener('keydown', (event) => {
     // 設定画面などを閉じる Esc では消さない
+    if (event.code === 'Escape' && selectedTerritory && !document.querySelector('dialog[open]')) clearSelectedTerritory();
     if (event.code !== 'Escape' || !selectedFeature || document.querySelector('dialog[open]')) return;
     selectedFeature = null;
     highlights.setPreview(null);
@@ -1648,6 +1797,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     countryLabels.setVisible(countryLabelsEnabled && modern && !demoMotion && !solar.active);
     territoryLabels.setVisible(!modern && !demoMotion && !solar.active);
     eventLabels.setVisible(!modern && eventsEnabled && !demoMotion && !solar.active);
+    feedView.setVisible(!modern && eventsEnabled && !demoMotion && !solar.active);
     terrainLabels.setVisible(terrainLabelsEnabled && !demoMotion && !solar.active);
   }
 
@@ -1869,7 +2019,9 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
       };
     }
     const country = hoverPointer.inside && !hoverPointer.pressed ? countryLabels.pickAt(hoverPointer.x, hoverPointer.y) : null;
-    return country ? { kind: 'country', key: country.a3, name: country.name, box: country.box } : null;
+    if (country) return { kind: 'country', key: country.a3, name: country.name, box: country.box };
+    const territory = hoverPointer.inside && !hoverPointer.pressed ? territoryLabels.pickAt(hoverPointer.x, hoverPointer.y) : null;
+    return territory ? territoryCard(territory.key, territory.name, territory.box) : null;
   }
 
   function updateMarker(): void {
@@ -1889,12 +2041,14 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     countryLabels.update(toScreen, [...markerBox, ...highlightBoxes, ...cityBoxes], apparentAltitude(), highlights.activeCountries());
     territoryLabels.update(toScreen, [...markerBox, ...highlightBoxes], apparentAltitude());
     eventLabels.update(toScreen, [...markerBox, ...highlightBoxes, ...territoryLabels.shownBoxes()], apparentAltitude());
+    tellHappening();
+    feedView.update(toScreen, performance.now());
     terrainLabels.update(toScreen, [...markerBox, ...highlightBoxes, ...cityBoxes, ...countryLabels.shownBoxes(), ...territoryLabels.shownBoxes(), ...eventLabels.shownBoxes()], apparentAltitude(), camera);
     const hovered = hoverPointer.inside && !hoverPointer.pressed ? terrainLabels.pickAt(hoverPointer.x, hoverPointer.y) : null;
     const infoTarget = hoverTarget(hovered);
     infoCard.update(infoTarget, performance.now());
     // 山の頂は寄れるとき (地域ビュー) だけ押せる。国名は押すと領域を描く
-    const pointing = hovered ? hovered.kind !== 'peak' || canFocus() : infoTarget?.kind === 'country';
+    const pointing = hovered ? hovered.kind !== 'peak' || canFocus() : infoTarget?.kind === 'country' || infoTarget?.kind === 'territory';
     const cursor = pointing ? 'pointer' : '';
     if (renderer.domElement.style.cursor !== cursor) renderer.domElement.style.cursor = cursor;
   }
@@ -2308,6 +2462,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     setHistoryEvents(on: boolean): void {
       eventsEnabled = on;
       eventsStale = true;
+      territoryNamesStale = true;
       syncCityLabels();
     },
     bindHistoryControl(control: HistoryControl): void {

@@ -4,8 +4,21 @@ import { yearsPerPosition } from './year-scale.ts';
 // [年, 緯度, 経度, 記事の数, 名前, Wikidata の ID]。年の順に並んでいる
 export type EventRow = [number, number, number, number, string, string];
 
+// [始まった年, 終わった年, 記事の数, 名前, Wikidata の ID, 参加した国の Wikidata の ID]。終わりが分からないものは始まりと同じ年
+export type WarRow = [number, number, number, string, string, string[]];
+
 export interface EventDocument {
   events: EventRow[];
+  wars?: WarRow[];
+}
+
+export interface War {
+  id: string;
+  name: string;
+  start: number;
+  end: number;
+  links: number;
+  entities: number[]; // 参加した国 (領土のデータの entities の番号)
 }
 
 export interface HistoryEvent {
@@ -48,17 +61,72 @@ export class HistoryEvents {
     return this.events.length;
   }
 
-  // year の前後 window 年の出来事。記事の多い順に limit 個まで
-  near(year: number, limit: number, window = eventWindow(year)): HistoryEvent[] {
+  // 年が after より後で、until 以下の出来事 (年の順)
+  between(after: number, until: number): HistoryEvent[] {
+    return this.events.filter((event) => event.year > after && event.year <= until);
+  }
+
+  // year の before 年前から after 年後までの出来事。記事の多い順に limit 個まで
+  near(year: number, limit: number, before = eventWindow(year), after = before): HistoryEvent[] {
     let low = 0;
     let high = this.events.length;
     while (low < high) {
       const middle = (low + high) >> 1;
-      if (this.events[middle].year < year - window) low = middle + 1;
+      if (this.events[middle].year < year - before) low = middle + 1;
       else high = middle;
     }
     const found: HistoryEvent[] = [];
-    for (let i = low; i < this.events.length && this.events[i].year <= year + window; i++) found.push(this.events[i]);
+    for (let i = low; i < this.events.length && this.events[i].year <= year + after; i++) found.push(this.events[i]);
     return found.sort((a, b) => b.links - a.links || a.year - b.year).slice(0, limit);
+  }
+}
+
+// 何百年も続いた一連の戦い (レコンキスタなど) は、その間ずっと戦争中とはしない
+const MAX_WAR_YEARS = 130;
+
+// 戦争と、参加した国。国は Wikidata の ID で領土のデータの国につなぐ。どちらの側だったかは分からない
+export class HistoryWars {
+  private readonly wars: War[];
+
+  constructor(document: EventDocument, entities: ReadonlyArray<{ wikidata: string | null; relation?: boolean }>) {
+    const byId = new Map<string, number[]>();
+    entities.forEach((entity, index) => {
+      if (!entity.wikidata || entity.relation) return;
+      const list = byId.get(entity.wikidata);
+      if (list) list.push(index);
+      else byId.set(entity.wikidata, [index]);
+    });
+    this.wars = (document.wars ?? [])
+      .map(([start, end, links, name, id, participants]) => ({ id, name, start, end, links, entities: participants.flatMap((qid) => byId.get(qid) ?? []) }))
+      .filter((war) => war.end - war.start <= MAX_WAR_YEARS)
+      .sort((a, b) => a.start - b.start);
+  }
+
+  get count(): number {
+    return this.wars.length;
+  }
+
+  // その年に戦争中の国 (entities の番号) と、その戦争の名前。複数あるときは記事の多い戦争
+  atWar(year: number): Map<number, string> {
+    const best = new Map<number, War>();
+    for (const war of this.wars) {
+      if (war.start > year) break;
+      if (war.end < year) continue;
+      for (const entity of war.entities) {
+        const current = best.get(entity);
+        if (!current || war.links > current.links) best.set(entity, war);
+      }
+    }
+    return new Map([...best].map(([entity, war]) => [entity, war.name]));
+  }
+
+  // after より後、until までに始まった戦争
+  started(after: number, until: number): War[] {
+    return this.wars.filter((war) => war.start > after && war.start <= until);
+  }
+
+  // after より後、until までに終わった戦争 (終わりの年が分かるものだけ)
+  ended(after: number, until: number): War[] {
+    return this.wars.filter((war) => war.end > war.start && war.end > after && war.end <= until);
   }
 }

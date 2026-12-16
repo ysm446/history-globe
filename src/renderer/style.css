@@ -2541,3 +2541,205 @@ label[data-help] {
 .event-label.far {
   display: none;
 }
+
+/* 年を進めたときの速報欄 (左下)。新しい知らせが下に足され、古いものから消える */
+#history-feed {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+  user-select: none;
+}
+
+#history-feed[hidden] {
+  display: none;
+}
+
+.feed-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  max-width: 320px;
+  padding: 4px 10px 4px 8px;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  background: rgba(12, 14, 20, 0.62);
+  border-left: 2px solid currentColor;
+  border-radius: 3px;
+  animation: feed-in 260ms ease-out, feed-out 1200ms ease-in 8800ms forwards;
+}
+
+.feed-row svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.feed-row.battle svg,
+.feed-row.battle {
+  border-left-color: #ff8a4c;
+}
+
+.feed-row.battle svg {
+  color: #ff9a5c;
+}
+
+.feed-row.rise {
+  border-left-color: #f2c94c;
+}
+
+.feed-row.rise svg {
+  color: #f2c94c;
+}
+
+.feed-row.fall {
+  border-left-color: #a99bc9;
+}
+
+.feed-row.fall svg {
+  color: #b9add6;
+}
+
+.feed-year {
+  min-width: 2.6em;
+  color: var(--text-2);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.feed-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@keyframes feed-in {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+
+@keyframes feed-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* 出来事が起きた場所に一瞬出る印。印が弾むように現れ、輪が広がって消える */
+.event-burst {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.event-burst svg {
+  position: absolute;
+  left: -13px;
+  top: -13px;
+  width: 26px;
+  height: 26px;
+  filter: drop-shadow(0 0 3px #000) drop-shadow(0 0 6px currentColor);
+  animation: burst-icon 2600ms ease-out forwards;
+}
+
+.burst-ring {
+  position: absolute;
+  left: -9px;
+  top: -9px;
+  width: 18px;
+  height: 18px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  animation: burst-ring 1300ms ease-out 2 forwards;
+}
+
+.event-burst.battle {
+  color: #ffb07a;
+}
+
+.event-burst.rise {
+  color: #ffe08a;
+}
+
+.event-burst.fall {
+  color: #cfc4ea;
+}
+
+@keyframes burst-icon {
+  0% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  10% {
+    opacity: 1;
+    transform: scale(1.35);
+  }
+  20% {
+    transform: scale(1);
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+@keyframes burst-ring {
+  from {
+    opacity: 0.9;
+    transform: scale(0.5);
+  }
+  to {
+    opacity: 0;
+    transform: scale(3.4);
+  }
+}
+
+/* 戦争中の国の名前の左に出す、交差した剣の印 */
+.territory-label.at-war::before {
+  content: '';
+  position: absolute;
+  right: 100%;
+  top: 50%;
+  width: 1.05em;
+  height: 1.05em;
+  margin-right: 0.3em;
+  background: #ff8a4c;
+  filter: drop-shadow(0 0 2px #000);
+  transform: translateY(-50%);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 3l12.5 12.5M20 3L7.5 15.5M13.5 18.5l5-5M10.5 18.5l-5-5M17 17l3.5 3.5M7 17l-3.5 3.5' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.feed-row.war {
+  border-left-color: #ff5a4c;
+}
+
+.feed-row.war svg {
+  color: #ff7a6c;
+}
+
+.feed-row.peace {
+  border-left-color: #8fd4a8;
+}
+
+.feed-row.peace svg {
+  color: #8fd4a8;
+}
+
+.territory-label.hover {
+  color: #fff3c4;
+}
