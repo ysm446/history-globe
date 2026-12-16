@@ -16,7 +16,7 @@
 
 | | Cliopatria | historical-basemaps | CShapes 2.0 |
 |---|---|---|---|
-| 範囲 | 紀元前 3400 年〜2024 年 | 紀元前 123000 年〜2012 年 | 1886 年〜2019 年 |
+| 範囲 | 紀元前 3400 年〜2024 年 | 紀元前 123000 年〜2012 年 | 1886 年〜2019 年(記憶による。未確認) |
 | 時間の持ち方 | 行ごとに開始年と終了年 | 59 時点のスナップショット | 国ごとに開始日と終了日 |
 | ライセンス | CC BY 4.0(リポジトリの LICENSE.md で確認) | GPL-3.0(リポジトリの LICENSE で確認) | 未確認(非商用の条件が付くと記憶している) |
 | 形式 | GeoJSON 1 ファイル(展開して 177 MB、zip で 47 MB) | GeoJSON が時点ごとに 1 ファイル(合計 83 MB) | GeoJSON、Shapefile |
@@ -38,7 +38,7 @@ CShapes 2.0 は 1886 年より前がないので、単独では使えない。�
 
 年ごとの数:
 
-| 年 | その年の行 | 頂点の合計 |
+| 年 | その年の行(関係の行を含む) | 頂点の合計 |
 |---|---|---|
 | 紀元前 3000 | 4 | 124 |
 | 紀元前 1000 | 12 | 599 |
@@ -72,5 +72,5 @@ CShapes 2.0 は 1886 年より前がないので、単独では使えない。�
 CC BY 4.0 なので、出典、ライセンスへのリンク、加工したことを示す。設定の「情報」と `assets/licenses/` に書く。
 
 - Cliopatria: https://github.com/Seshat-Global-History-Databank/cliopatria
-- 論文: Bennett et al., Cliopatria - A geospatial database of world-wide political entities from 3400BCE to 2024CE, Scientific Data 12, 247 (2025). https://doi.org/10.1038/s41597-025-04516-9
+- 論文: Cliopatria - A geospatial database of world-wide political entities from 3400BCE to 2024CE(Scientific Data)。 https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11822181/
 - historical-basemaps: https://github.com/aourednik/historical-basemaps
