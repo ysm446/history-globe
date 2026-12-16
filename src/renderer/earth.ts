@@ -126,6 +126,11 @@ uniform sampler2D uPopulation;
 uniform float uPopulationAmount;
 uniform sampler2D uTerritory; // その年の領土 (territory-layer.ts)。色面は半透明、縁の線は不透明。色は sRGB の値のまま、濃さを掛けてある
 uniform float uModernLights; // 今の街明かりを出す割合 (0〜1)。電灯のない時代を見ている間は消す
+uniform sampler2D uTerritoryDetail; // 寄ったときの、カメラの見ている辺りだけを細かく描いた領土 (territory-detail.ts)
+uniform sampler2D uTerritoryDetailPrevious; // その前の年の絵。年が変わったとき、ここから溶かす
+uniform vec4 uTerritoryDetailRect; // 細かい絵を貼る範囲。西の端の u、南の端の v、幅の逆数、高さの逆数
+uniform float uTerritoryDetailAmount; // 細かい絵を使う割合 (0 で使わない)
+uniform float uTerritoryDetailFade; // 前の絵から今の絵へ溶かす進み具合 (0〜1)
 uniform float uTerritoryAmount; // 現れ具合 (0〜1)
 uniform float uTerritoryOpacity; // 色面の濃さ。1 を超えると色面も不透明になる (勢力図の表示)
 uniform float uPopulationStyle; // 0 はヒートマップ、1 は大きさの変わる点、2 は同じ大きさの点
@@ -303,6 +308,17 @@ void main() {
   // 領土の色。陸にだけ重ね、粗い領土の形を海岸線で切りそろえる。大気より下に置き、昼夜の陰も受ける
   if (uTerritoryAmount > 0.0) {
     vec4 territory = texture2D(uTerritory, vUv);
+    if (uTerritoryDetailAmount > 0.0) {
+      // 窓の中だけ細かい絵に替える。窓の縁では世界全体の絵へなだらかに戻す
+      vec2 at = vec2(fract(vUv.x - uTerritoryDetailRect.x), vUv.y - uTerritoryDetailRect.y) * uTerritoryDetailRect.zw;
+      vec2 inside = min(at, 1.0 - at);
+      float edge = smoothstep(0.0, 0.04, min(inside.x, inside.y));
+      if (edge > 0.0) {
+        vec4 detail = texture2D(uTerritoryDetail, at);
+        if (uTerritoryDetailFade < 1.0) detail = mix(texture2D(uTerritoryDetailPrevious, at), detail, uTerritoryDetailFade);
+        territory = mix(territory, detail, edge * uTerritoryDetailAmount);
+      }
+    }
     territory.rgb = pow(territory.rgb / max(territory.a, 0.001), vec3(2.2));
     float land = 1.0 - smoothstep(0.25, 0.55, waterMask);
     vec3 flatColor = territory.rgb * (0.16 + 0.84 * light);
@@ -518,6 +534,11 @@ export class RealisticEarth {
         uPopulationAmount: { value: 0 },
         uTerritory: { value: null },
         uModernLights: { value: 1 },
+        uTerritoryDetail: { value: null },
+        uTerritoryDetailPrevious: { value: null },
+        uTerritoryDetailRect: { value: new THREE.Vector4(0, 0, 1, 1) },
+        uTerritoryDetailAmount: { value: 0 },
+        uTerritoryDetailFade: { value: 1 },
         uTerritoryAmount: { value: 0 },
         uTerritoryOpacity: { value: 0.6 },
         uPopulationStyle: { value: POPULATION_STYLE_CODES.dots },
@@ -783,6 +804,17 @@ export class RealisticEarth {
   // 年が変わるとテクスチャが替わるので、毎フレーム渡す
   setTerritoryTexture(texture: THREE.Texture): void {
     this.material.uniforms.uTerritory.value = texture;
+  }
+
+  // 寄ったときの細かい領土の絵 (territory-layer.ts の detail)。null で使わない
+  setTerritoryDetail(detail: { texture: THREE.Texture; previous: THREE.Texture; fade: number; rect: [number, number, number, number] } | null): void {
+    const uniforms = this.material.uniforms;
+    uniforms.uTerritoryDetailAmount.value = detail ? 1 : 0;
+    if (!detail) return;
+    uniforms.uTerritoryDetail.value = detail.texture;
+    uniforms.uTerritoryDetailPrevious.value = detail.previous;
+    uniforms.uTerritoryDetailFade.value = detail.fade;
+    (uniforms.uTerritoryDetailRect.value as THREE.Vector4).set(...detail.rect);
   }
 
   // 今の街明かりを出す割合 (0〜1)。切り替えるとなめらかに変わる

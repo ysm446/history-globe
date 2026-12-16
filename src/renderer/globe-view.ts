@@ -29,6 +29,7 @@ import { TerrainLabels } from './terrain-labels';
 import { TourCaption } from './tour-caption';
 import { TourPlayer, type TourScene } from './tour';
 import { TimedHighlights } from './timed-highlights';
+import { detailWindow } from './territory-detail';
 import { EventLabels } from './event-labels';
 import { eventWindow, HistoryEvents, HistoryWars } from './history-events';
 import { areaScore, FeedQueue, steppedForward, type FeedItem } from './history-feed';
@@ -703,8 +704,12 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
       const step = Math.min(1, dt * 3);
       territorySplit += (goal - territorySplit) * step;
       if (Math.abs(goal - territorySplit) < 0.01) territorySplit = goal;
+      // 寄っている間は、見ている辺りだけを細かく描いた絵を重ねる
+      const centre = regionView ?? lonLatOf(camera.position.toArray());
+      territoryLayer.setDetailWindow(detailWindow(centre.lon, centre.lat, apparentAltitude()));
       const changed = territoryLayer.update(dt, territorySplit);
       earth.setTerritoryTexture(territoryLayer.texture);
+      earth.setTerritoryDetail(territoryLayer.detail);
       const view: TerritoryView = territorySplit > 0.5 ? 'split' : 'merged';
       if (changed || view !== territoryNamesView) territoryNamesStale = true;
       territoryNamesView = view;

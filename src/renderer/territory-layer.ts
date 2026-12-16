@@ -13,11 +13,13 @@ import * as THREE from 'three';
 import { labelPoint } from './label-point';
 import { assignHues, assignShades, displayHue, findNeighbours, hslToRgb } from './territory-colors';
 import type { Territories, YearGroups } from './territory-data';
+import { sameWindow, type DetailWindow } from './territory-detail';
 
 const WIDTH = 4096;
 const HEIGHT = 2048;
 const FILL_ALPHA = 0.76; // 色面は縁の線より薄くし、半透明の表示でも国境が読めるようにする
-const BORDER_HALF_WIDTH = (1.5 * 360) / WIDTH; // 縁の線の太さの半分 (度)。外側の半分はぼかして、色面の縁のぎざぎざを隠す
+const BORDER_HALF_PIXELS = 1.5; // 縁の線の太さの半分 (描く先の画素の数)。外側の半分はぼかして、色面の縁のぎざぎざを隠す
+const DETAIL_BORDER_HALF_PIXELS = 2.2; // 寄ったときの絵では、画面の画素より細かいので少し太くする
 const BORDER_DARKER = 0.3; // 縁の線は色面よりこれだけ暗くする (明るさ)
 const FADE_SECONDS = 0.35; // 年が変わったとき、前の絵から溶けるように切り替える時間
 const CACHE_LIMIT = 1500; // 形を覚えておく行の数。超えたら、しばらく描いていない行から捨てる
@@ -56,12 +58,19 @@ interface Shape {
   usedAt: number; // 最後に描いたときの通し番号
 }
 
+// 縁の線は、国境の線の上の点 (position) を、線の幅 (uHalfWidth、緯度の度) だけ横 (offset) へずらして帯にする。
+// 幅を描くときに決めるので、世界全体の絵と寄ったときの絵で同じ形を使える。
+// 経度 1 度は緯度が高いほど短いので、横へずらす分を広げて、地球の上で同じ太さにする
 const SHAPE_VERTEX = /* glsl */ `
 attribute float across;
+attribute vec2 offset;
+uniform float uHalfWidth;
 varying float vAcross;
 void main() {
   vAcross = across;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec2 shift = offset * uHalfWidth;
+  shift.x /= max(cos(radians(position.y)), 0.2);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position.xy + shift, 0.0, 1.0);
 }`;
 
 // 縁の線は、中心から外へ向けてぼかす。色面は across が 0 なので、そのまま塗る
@@ -116,6 +125,12 @@ export class TerritoryLayer {
   private readonly mixCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private fade = 1;
   private flash = 0;
+  // 寄ったときに、カメラの見ている辺りだけを細かく描いた絵。details[detailShown] が今の絵で、もう一方は溶かす元
+  private details: THREE.WebGLRenderTarget[] | null = null;
+  private detailShown = 0;
+  private detailFade = 1;
+  private detailWindow: DetailWindow | null = null; // 描きたい窓
+  private detailDrawn: { window: DetailWindow; view: TerritoryView; key: string } | null = null;
   private mixedSplit = -1; // 今の絵を作ったときの、分けたほうの割合
   private mixedKey = '';
   private draws = 0;
@@ -132,7 +147,7 @@ export class TerritoryLayer {
     private readonly renderer: THREE.WebGLRenderer,
   ) {
     this.shapeMaterial = new THREE.ShaderMaterial({
-      uniforms: { uColor: { value: new THREE.Vector4() } },
+      uniforms: { uColor: { value: new THREE.Vector4() }, uHalfWidth: { value: 0 } },
       vertexShader: SHAPE_VERTEX,
       fragmentShader: SHAPE_FRAGMENT,
       transparent: true,
@@ -203,8 +218,74 @@ export class TerritoryLayer {
     );
   }
 
+  // 寄ったときに細かく描く範囲を決める (territory-detail.ts)。null で使わない
+  setDetailWindow(window: DetailWindow | null): void {
+    this.detailWindow = window;
+  }
+
+  // 細かく描いた絵と、それを貼る範囲。rect は [西の端の u, 南の端の v, 幅の逆数, 高さの逆数] (世界全体の絵の座標)
+  get detail(): { texture: THREE.Texture; previous: THREE.Texture; fade: number; rect: [number, number, number, number] } | null {
+    if (!this.details || !this.detailDrawn || !this.detailWindow) return null;
+    const { lon0, lat0, lonSpan, latSpan } = this.detailDrawn.window;
+    return {
+      texture: this.details[this.detailShown].texture,
+      previous: this.details[1 - this.detailShown].texture,
+      fade: this.detailFade,
+      rect: [(lon0 + 180) / 360, (lat0 + 90) / 180, 360 / lonSpan, 180 / latSpan],
+    };
+  }
+
+  // 細かい絵を、今の年と窓に合わせる。年だけが変わったときは、前の絵から溶かす
+  private updateDetail(dt: number, split: number): void {
+    const window = this.detailWindow;
+    if (!window) {
+      this.detailDrawn = null;
+      return;
+    }
+    const view: TerritoryView = split > 0.5 ? 'split' : 'merged';
+    const drawn = this.detailDrawn;
+    if (drawn && drawn.key === this.yearKey && drawn.view === view && sameWindow(drawn.window, window)) {
+      this.detailFade = Math.min(1, this.detailFade + dt / FADE_SECONDS);
+      return;
+    }
+    this.details ??= [0, 1].map(
+      () =>
+        new THREE.WebGLRenderTarget(WIDTH, HEIGHT, {
+          depthBuffer: false,
+          generateMipmaps: true,
+          minFilter: THREE.LinearMipmapLinearFilter,
+          magFilter: THREE.LinearFilter,
+          anisotropy: Math.min(8, this.renderer.capabilities.getMaxAnisotropy()),
+        }),
+    );
+    const melt = drawn !== null && drawn.view === view && sameWindow(drawn.window, window);
+    if (melt) this.detailShown = 1 - this.detailShown;
+    this.detailFade = melt ? 0 : 1;
+    this.detailDrawn = { window, view, key: this.yearKey };
+    const target = this.details[this.detailShown];
+    this.fillScene(view);
+    this.shapeMaterial.uniforms.uHalfWidth.value = (DETAIL_BORDER_HALF_PIXELS * window.latSpan) / HEIGHT;
+    this.clear(target);
+    const camera = new THREE.OrthographicCamera(window.lon0, window.lon0 + window.lonSpan, window.lat0 + window.latSpan, window.lat0, -1, 1);
+    this.renderTo(target, this.scene, camera);
+    // 日付変更線をまたぐ窓は、はみ出した分をもう一度描く
+    if (window.lon0 + window.lonSpan > 180 && window.lonSpan < 360) {
+      camera.left -= 360;
+      camera.right -= 360;
+      camera.updateProjectionMatrix();
+      this.renderTo(target, this.scene, camera);
+    }
+    this.trimShapes();
+  }
+
   // 毎フレーム呼ぶ。split は分けたほうを見せる割合 (0〜1)。年の顔ぶれが変わって絵を描き直したら true
   update(dt: number, split: number): boolean {
+    const changed = this.mixGlobal(dt, split);
+    this.updateDetail(dt, split);
+    return changed;
+  }
+
+  private mixGlobal(dt: number, split: number): boolean {
     const changed = this.mixedKey !== this.yearKey;
     if (changed) {
       // 貼っていた絵を「前の絵」に回し、そこから溶けるように切り替える
@@ -235,6 +316,16 @@ export class TerritoryLayer {
     if (source.drawnKey === this.yearKey && source.target) return false;
     source.target ??= plainTarget();
     source.drawnKey = this.yearKey;
+    this.fillScene(view);
+    this.shapeMaterial.uniforms.uHalfWidth.value = (BORDER_HALF_PIXELS * 180) / HEIGHT;
+    this.clear(source.target);
+    this.renderTo(source.target, this.scene, this.camera);
+    this.trimShapes();
+    return true;
+  }
+
+  // view の国の形を、描く順と色を決めて場面に並べる
+  private fillScene(view: TerritoryView): void {
     const paints = view === 'merged' ? this.topPaint : this.paintSplit();
     const color = this.shapeMaterial.uniforms.uColor.value as THREE.Vector4;
     this.draws++;
@@ -258,10 +349,6 @@ export class TerritoryLayer {
       };
       this.scene.add(shape.fill, shape.border);
     });
-    this.clear(source.target);
-    this.renderTo(source.target, this.scene, this.camera);
-    this.trimShapes();
-    return true;
   }
 
   private renderTo(target: THREE.WebGLRenderTarget, scene: THREE.Scene, camera: THREE.Camera): void {
@@ -382,6 +469,7 @@ function buildGeometry(polygons: number[][][]): { fill: THREE.BufferGeometry; bo
   const fillPositions: number[] = [];
   const fillIndex: number[] = [];
   const borderPositions: number[] = [];
+  const borderOffsets: number[] = []; // 線の上の点から、帯の角までのずらし方 (線の幅の半分が 1)
   const borderAcross: number[] = [];
   const borderIndex: number[] = [];
   let min = Infinity;
@@ -421,12 +509,13 @@ function buildGeometry(polygons: number[][][]): { fill: THREE.BufferGeometry; bo
         const length = Math.hypot(dx, dy);
         if (length === 0) continue;
         // 線の向きに少し伸ばして、角のすき間を埋める
-        const ex = (dx / length) * BORDER_HALF_WIDTH * 0.5;
-        const ey = (dy / length) * BORDER_HALF_WIDTH * 0.5;
-        const nx = (-dy / length) * BORDER_HALF_WIDTH;
-        const ny = (dx / length) * BORDER_HALF_WIDTH;
+        const ex = (dx / length) * 0.5;
+        const ey = (dy / length) * 0.5;
+        const nx = -dy / length;
+        const ny = dx / length;
         const at = borderPositions.length / 3;
-        borderPositions.push(a.x - ex + nx, a.y - ey + ny, 0, a.x - ex - nx, a.y - ey - ny, 0, b.x + ex + nx, b.y + ey + ny, 0, b.x + ex - nx, b.y + ey - ny, 0);
+        borderPositions.push(a.x, a.y, 0, a.x, a.y, 0, b.x, b.y, 0, b.x, b.y, 0);
+        borderOffsets.push(-ex + nx, -ey + ny, -ex - nx, -ey - ny, ex + nx, ey + ny, ex - nx, ey - ny);
         borderAcross.push(1, -1, 1, -1);
         borderIndex.push(at, at + 1, at + 2, at + 2, at + 1, at + 3);
       }
@@ -436,28 +525,34 @@ function buildGeometry(polygons: number[][][]): { fill: THREE.BufferGeometry; bo
   if (max > 180) offsets.push(-360);
   if (min < -180) offsets.push(360);
   return {
-    fill: toGeometry(fillPositions, null, fillIndex, offsets),
-    border: toGeometry(borderPositions, borderAcross, borderIndex, offsets),
+    fill: toGeometry(fillPositions, null, null, fillIndex, offsets),
+    border: toGeometry(borderPositions, borderAcross, borderOffsets, borderIndex, offsets),
   };
 }
 
-function toGeometry(positions: number[], across: number[] | null, index: number[], offsets: number[]): THREE.BufferGeometry {
+function toGeometry(positions: number[], across: number[] | null, shifts: number[] | null, index: number[], offsets: number[]): THREE.BufferGeometry {
   const count = positions.length / 3;
   const copies = offsets.length + 1;
   const allPositions = new Float32Array(positions.length * copies);
   const allAcross = new Float32Array(count * copies);
+  const allShifts = new Float32Array(count * copies * 2);
   const allIndex = new Uint32Array(index.length * copies);
   [0, ...offsets].forEach((offset, copy) => {
     for (let i = 0; i < count; i++) {
       allPositions[(copy * count + i) * 3] = positions[i * 3] + offset;
       allPositions[(copy * count + i) * 3 + 1] = positions[i * 3 + 1];
       allAcross[copy * count + i] = across ? across[i] : 0;
+      if (shifts) {
+        allShifts[(copy * count + i) * 2] = shifts[i * 2];
+        allShifts[(copy * count + i) * 2 + 1] = shifts[i * 2 + 1];
+      }
     }
     for (let i = 0; i < index.length; i++) allIndex[copy * index.length + i] = index[i] + copy * count;
   });
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(allPositions, 3));
   geometry.setAttribute('across', new THREE.BufferAttribute(allAcross, 1));
+  geometry.setAttribute('offset', new THREE.BufferAttribute(allShifts, 2));
   geometry.setIndex(new THREE.BufferAttribute(allIndex, 1));
   return geometry;
 }
