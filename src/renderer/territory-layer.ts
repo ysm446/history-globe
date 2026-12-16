@@ -7,7 +7,12 @@
 // 描く先は 2 枚ある。まとめた表示 (帝国などの全体を 1 色で塗る) と、分けた表示 (構成する国ごとに、全体の色の濃淡で塗る)。
 // どちらを見せるかは縮尺で決まる (globe-view.ts)。地球に貼るのは、この 2 枚を混ぜ、さらに前の年の絵から
 // 溶けるように切り替えた 1 枚 (年が変わるたびに、貼っていた絵を「前の絵」に回す)。
-// 色は sRGB の値のまま、色面の濃さを掛けた形 (乗算済み) で入っている
+// 色は sRGB の値のまま、色面の濃さを掛けた形 (乗算済み) で入っている。
+//
+// 塗り方は 2 つある (TerritoryStyle)。fill は国の中を同じ濃さで塗る。edge は縁を濃くし、内側へ向けて薄くする。
+// edge は 3 回に分けて描く。(1) 国の中を薄く塗り、ステンシルに国の番号を書く。(2) 縁の線から内側へ伸ばした帯を、
+// その国の番号の所にだけ描く。帯の奥行きを縁からの距離にして、いちばん近い縁の濃さが残るようにする。(3) 縁の線。
+// 奥行きとステンシルが要るので、専用の 1 枚 (scratch) に描いてから、描く先へ写す
 import { pointInShape } from './territory-life';
 import * as THREE from 'three';
 import { labelPoint } from './label-point';
@@ -34,8 +39,13 @@ const SHADES: ReadonlyArray<readonly [number, number]> = [
 ];
 
 const FLASH_STRENGTH = 0.55; // 持ち主が替わった所の光の強さ (0〜1)
+const GLOW_DEGREES = 1.6; // edge の、縁から内側へ薄れていく幅 (緯度の度)。寄ったときは窓に合わせて狭める
+const GLOW_PER_WINDOW = 0.03; // 寄ったときの幅は、窓の高さのこの割合まで
+const GLOW_EDGE_ALPHA = 0.92; // edge の縁の濃さ
+const GLOW_INNER_ALPHA = 0.1; // edge の、縁から離れた所の濃さ
 
 export type TerritoryView = 'merged' | 'split';
+export type TerritoryStyle = 'fill' | 'edge';
 
 export interface TerritoryName {
   key: number; // entities の番号
@@ -55,6 +65,7 @@ interface Paint {
 interface Shape {
   fill: THREE.Mesh;
   border: THREE.Mesh;
+  glow: THREE.Mesh; // edge の、縁から内側へ薄れる帯。形は border と同じ
   usedAt: number; // 最後に描いたときの通し番号
 }
 
@@ -79,6 +90,50 @@ uniform vec4 uColor;
 varying float vAcross;
 void main() {
   gl_FragColor = vec4(uColor.rgb, uColor.a * (1.0 - smoothstep(0.4, 1.0, abs(vAcross))));
+}`;
+
+// edge の帯。across は国の内側が正。奥行きを縁 (線分) からの距離にして、いちばん近い縁の帯だけが残るようにする。
+// 帯は線分の両端から幅の分だけ先へ伸ばし、端のまわりは丸く測る (角で四角い継ぎ目が出ないように)。
+// along は [端の向き (始点 -1、終点 1), 線分の長さ, 線分の向き x, y]
+const GLOW_VERTEX = /* glsl */ `
+attribute float across;
+attribute vec2 offset;
+attribute vec4 along;
+uniform float uHalfWidth;
+varying float vAcross;
+varying float vRun; // 線分に沿った位置 (幅が 1。始点が 0)
+varying float vLength; // 線分の長さ (幅が 1)
+void main() {
+  vAcross = across;
+  vLength = along.y / uHalfWidth;
+  vRun = along.x < 0.0 ? -1.0 : vLength + 1.0;
+  vec2 shift = (offset + along.zw * along.x * 0.5) * uHalfWidth;
+  shift.x /= max(cos(radians(position.y)), 0.2);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position.xy + shift, 0.0, 1.0);
+}`;
+
+const GLOW_FRAGMENT = /* glsl */ `
+uniform vec4 uColor;
+uniform vec2 uAlpha; // 縁の濃さ、内側の濃さ
+varying float vAcross;
+varying float vRun;
+varying float vLength;
+void main() {
+  if (vAcross < 0.0) discard;
+  float beyond = max(max(-vRun, vRun - vLength), 0.0);
+  float far = length(vec2(vAcross, beyond));
+  if (far >= 1.0) discard;
+  gl_FragDepth = far * 0.998;
+  float near = 1.0 - far;
+  float alpha = mix(uAlpha.y, uAlpha.x, near * near);
+  gl_FragColor = vec4(uColor.rgb * alpha, alpha);
+}`;
+
+// edge の国の中。薄く塗る (乗算済みの色をそのまま書く)
+const FLAT_FRAGMENT = /* glsl */ `
+uniform vec4 uColor;
+void main() {
+  gl_FragColor = vec4(uColor.rgb * uColor.a, uColor.a);
 }`;
 
 const MIX_FRAGMENT = /* glsl */ `
@@ -112,6 +167,12 @@ export class TerritoryLayer {
   private readonly camera = new THREE.OrthographicCamera(-180, 180, 90, -90, -1, 1);
   private readonly scene = new THREE.Scene();
   private readonly shapeMaterial: THREE.ShaderMaterial;
+  // edge で使う材質。国の中、内側へ薄れる帯、縁の線
+  private readonly flatMaterial: THREE.ShaderMaterial;
+  private readonly glowMaterial: THREE.ShaderMaterial;
+  private readonly edgeBorderMaterial: THREE.ShaderMaterial;
+  private scratch: THREE.WebGLRenderTarget | null = null; // edge を描く 1 枚 (奥行きとステンシルつき)
+  private style: TerritoryStyle = 'fill';
   private readonly shapes = new Map<number, Shape>();
   private readonly sources: Record<TerritoryView, { target: THREE.WebGLRenderTarget | null; drawnKey: string }> = {
     merged: { target: null, drawnKey: '' },
@@ -160,6 +221,40 @@ export class TerritoryLayer {
       blendDst: THREE.OneMinusSrcAlphaFactor,
       blendSrcAlpha: THREE.OneFactor,
       blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+    });
+    // 縁の線は、上に重なっている国 (番号が大きい) の中には描かない
+    this.edgeBorderMaterial = this.shapeMaterial.clone();
+    this.edgeBorderMaterial.stencilWrite = true; // ステンシルの判定を有効にする (書き換えはしない)
+    this.edgeBorderMaterial.stencilWriteMask = 0;
+    this.edgeBorderMaterial.stencilFunc = THREE.GreaterEqualStencilFunc;
+    this.flatMaterial = new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: new THREE.Vector4() }, uHalfWidth: { value: 0 } },
+      vertexShader: SHAPE_VERTEX,
+      fragmentShader: FLAT_FRAGMENT,
+      depthTest: false,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.NoBlending,
+      stencilWrite: true,
+      stencilFunc: THREE.AlwaysStencilFunc,
+      stencilZPass: THREE.ReplaceStencilOp,
+    });
+    this.glowMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Vector4() },
+        uHalfWidth: { value: 0 },
+        uAlpha: { value: new THREE.Vector2(GLOW_EDGE_ALPHA, GLOW_INNER_ALPHA) },
+      },
+      vertexShader: GLOW_VERTEX,
+      fragmentShader: GLOW_FRAGMENT,
+      depthTest: true,
+      depthWrite: true,
+      depthFunc: THREE.LessDepth,
+      side: THREE.DoubleSide,
+      blending: THREE.NoBlending,
+      stencilWrite: true,
+      stencilWriteMask: 0,
+      stencilFunc: THREE.EqualStencilFunc,
     });
     this.outputs = [0, 1].map(() => {
       const target = new THREE.WebGLRenderTarget(WIDTH, HEIGHT, {
@@ -218,6 +313,18 @@ export class TerritoryLayer {
     );
   }
 
+  // 塗り方を替える。絵は update で描き直し、前の絵から溶かす
+  setStyle(style: TerritoryStyle): void {
+    if (style === this.style) return;
+    this.style = style;
+    this.sources.merged.drawnKey = '';
+    this.sources.split.drawnKey = '';
+    this.detailDrawn = null;
+    this.shown = 1 - this.shown;
+    this.fade = 0;
+    this.flash = 0;
+  }
+
   // 寄ったときに細かく描く範囲を決める (territory-detail.ts)。null で使わない
   setDetailWindow(window: DetailWindow | null): void {
     this.detailWindow = window;
@@ -263,19 +370,17 @@ export class TerritoryLayer {
     this.detailFade = melt ? 0 : 1;
     this.detailDrawn = { window, view, key: this.yearKey };
     const target = this.details[this.detailShown];
-    this.fillScene(view);
-    this.shapeMaterial.uniforms.uHalfWidth.value = (DETAIL_BORDER_HALF_PIXELS * window.latSpan) / HEIGHT;
-    this.clear(target);
     const camera = new THREE.OrthographicCamera(window.lon0, window.lon0 + window.lonSpan, window.lat0 + window.latSpan, window.lat0, -1, 1);
-    this.renderTo(target, this.scene, camera);
     // 日付変更線をまたぐ窓は、はみ出した分をもう一度描く
-    if (window.lon0 + window.lonSpan > 180 && window.lonSpan < 360) {
-      camera.left -= 360;
-      camera.right -= 360;
-      camera.updateProjectionMatrix();
-      this.renderTo(target, this.scene, camera);
-    }
-    this.trimShapes();
+    const again = window.lon0 + window.lonSpan > 180 && window.lonSpan < 360;
+    this.paint(
+      target,
+      view,
+      camera,
+      (DETAIL_BORDER_HALF_PIXELS * window.latSpan) / HEIGHT,
+      Math.min(GLOW_DEGREES, window.latSpan * GLOW_PER_WINDOW),
+      again,
+    );
   }
 
   // 毎フレーム呼ぶ。split は分けたほうを見せる割合 (0〜1)。年の顔ぶれが変わって絵を描き直したら true
@@ -316,12 +421,45 @@ export class TerritoryLayer {
     if (source.drawnKey === this.yearKey && source.target) return false;
     source.target ??= plainTarget();
     source.drawnKey = this.yearKey;
-    this.fillScene(view);
-    this.shapeMaterial.uniforms.uHalfWidth.value = (BORDER_HALF_PIXELS * 180) / HEIGHT;
-    this.clear(source.target);
-    this.renderTo(source.target, this.scene, this.camera);
-    this.trimShapes();
+    this.paint(source.target, view, this.camera, (BORDER_HALF_PIXELS * 180) / HEIGHT, GLOW_DEGREES, false);
     return true;
+  }
+
+  // view の国を target に描く。borderHalf は縁の線の太さの半分、glow は edge の薄れていく幅 (どちらも緯度の度)。
+  // again は、camera を 360 度西へずらしてもう一度描くか (日付変更線をまたぐ窓)
+  private paint(target: THREE.WebGLRenderTarget, view: TerritoryView, camera: THREE.OrthographicCamera, borderHalf: number, glow: number, again: boolean): void {
+    const edge = this.style === 'edge';
+    this.fillScene(view);
+    this.shapeMaterial.uniforms.uHalfWidth.value = borderHalf;
+    this.edgeBorderMaterial.uniforms.uHalfWidth.value = borderHalf;
+    this.glowMaterial.uniforms.uHalfWidth.value = glow;
+    let canvas = target;
+    if (edge) {
+      this.scratch ??= new THREE.WebGLRenderTarget(WIDTH, HEIGHT, {
+        depthBuffer: true,
+        stencilBuffer: true,
+        magFilter: THREE.NearestFilter,
+        minFilter: THREE.NearestFilter,
+      });
+      canvas = this.scratch;
+    }
+    this.clear(canvas);
+    this.renderTo(canvas, this.scene, camera);
+    if (again) {
+      camera.left -= 360;
+      camera.right -= 360;
+      camera.updateProjectionMatrix();
+      this.renderTo(canvas, this.scene, camera);
+    }
+    if (edge) {
+      // 描いた 1 枚を、そのまま描く先へ写す
+      const uniforms = this.mixMaterial.uniforms;
+      uniforms.uMerged.value = canvas.texture;
+      uniforms.uSplitAmount.value = 0;
+      uniforms.uFade.value = 1;
+      this.renderTo(target, this.mixScene, this.mixCamera);
+    }
+    this.trimShapes();
   }
 
   // view の国の形を、描く順と色を決めて場面に並べる
@@ -330,9 +468,37 @@ export class TerritoryLayer {
     const color = this.shapeMaterial.uniforms.uColor.value as THREE.Vector4;
     this.draws++;
     this.scene.clear();
-    this.groups[view].forEach((index, order) => {
+    const rows = this.groups[view];
+    if (this.style === 'edge') {
+      rows.forEach((index, order) => {
+        const shape = this.shapeOf(index);
+        shape.usedAt = this.draws;
+        const { hue, saturation, lightness } = paints.get(index)!;
+        const fill = hslToRgb(displayHue(hue), Math.min(1, saturation + 0.12), lightness);
+        const border = hslToRgb(displayHue(hue), saturation, Math.max(0.08, lightness - BORDER_DARKER));
+        // ステンシルに書く国の番号。上に描く国ほど大きい。255 を超える分は、近い順番の国と同じ番号になる
+        const id = 1 + Math.floor((order * 254) / Math.max(rows.length, 254));
+        const use = (mesh: THREE.Mesh, material: THREE.ShaderMaterial, renderOrder: number, rgb: number[], alpha: number) => {
+          mesh.material = material;
+          mesh.renderOrder = renderOrder;
+          mesh.onBeforeRender = () => {
+            (material.uniforms.uColor.value as THREE.Vector4).set(rgb[0], rgb[1], rgb[2], alpha);
+            material.stencilRef = id;
+            material.uniformsNeedUpdate = true;
+          };
+          this.scene.add(mesh);
+        };
+        use(shape.fill, this.flatMaterial, order, fill, GLOW_INNER_ALPHA);
+        use(shape.glow, this.glowMaterial, rows.length + order, fill, 1);
+        use(shape.border, this.edgeBorderMaterial, rows.length * 2 + order, border, 1);
+      });
+      return;
+    }
+    rows.forEach((index, order) => {
       const shape = this.shapeOf(index);
       shape.usedAt = this.draws;
+      shape.fill.material = this.shapeMaterial;
+      shape.border.material = this.shapeMaterial;
       const { hue, saturation, lightness } = paints.get(index)!;
       const fill = hslToRgb(displayHue(hue), saturation, lightness);
       const border = hslToRgb(displayHue(hue), saturation, Math.max(0.08, lightness - BORDER_DARKER));
@@ -369,7 +535,7 @@ export class TerritoryLayer {
     const alpha = renderer.getClearAlpha();
     renderer.setRenderTarget(target);
     renderer.setClearColor(0x000000, 0);
-    renderer.clear(true, false, false);
+    renderer.clear(true, true, true);
     renderer.setClearColor(color, alpha);
     renderer.setRenderTarget(previous);
   }
@@ -379,9 +545,15 @@ export class TerritoryLayer {
     let shape = this.shapes.get(index);
     if (!shape) {
       const { fill, border } = buildGeometry(this.data.shape(index));
-      shape = { fill: new THREE.Mesh(fill, this.shapeMaterial), border: new THREE.Mesh(border, this.shapeMaterial), usedAt: 0 };
+      shape = {
+        fill: new THREE.Mesh(fill, this.shapeMaterial),
+        border: new THREE.Mesh(border, this.shapeMaterial),
+        glow: new THREE.Mesh(border, this.glowMaterial),
+        usedAt: 0,
+      };
       shape.fill.frustumCulled = false;
       shape.border.frustumCulled = false;
+      shape.glow.frustumCulled = false;
       this.shapes.set(index, shape);
     }
     return shape;
@@ -471,6 +643,7 @@ function buildGeometry(polygons: number[][][]): { fill: THREE.BufferGeometry; bo
   const borderPositions: number[] = [];
   const borderOffsets: number[] = []; // 線の上の点から、帯の角までのずらし方 (線の幅の半分が 1)
   const borderAcross: number[] = [];
+  const borderAlong: number[] = []; // 頂点ごとに [端の向き, 線分の長さ, 線分の向き x, y] (edge の帯が使う)
   const borderIndex: number[] = [];
   let min = Infinity;
   let max = -Infinity;
@@ -500,7 +673,15 @@ function buildGeometry(polygons: number[][][]): { fill: THREE.BufferGeometry; bo
     for (const face of THREE.ShapeUtils.triangulateShape(rings[0], rings.slice(1))) {
       fillIndex.push(base + face[0], base + face[1], base + face[2]);
     }
-    for (const ring of rings) {
+    rings.forEach((ring, ringIndex) => {
+      // across は国の内側を正にする。左回りの輪は進む向きの左が輪の中で、穴では輪の外が国の内側
+      let twice = 0;
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i];
+        const b = ring[(i + 1) % ring.length];
+        twice += a.x * b.y - b.x * a.y;
+      }
+      const inside = twice > 0 === (ringIndex === 0) ? 1 : -1;
       for (let i = 0; i < ring.length; i++) {
         const a = ring[i];
         const b = ring[(i + 1) % ring.length];
@@ -516,26 +697,40 @@ function buildGeometry(polygons: number[][][]): { fill: THREE.BufferGeometry; bo
         const at = borderPositions.length / 3;
         borderPositions.push(a.x, a.y, 0, a.x, a.y, 0, b.x, b.y, 0, b.x, b.y, 0);
         borderOffsets.push(-ex + nx, -ey + ny, -ex - nx, -ey - ny, ex + nx, ey + ny, ex - nx, ey - ny);
-        borderAcross.push(1, -1, 1, -1);
+        borderAcross.push(inside, -inside, inside, -inside);
+        // 長さは、経度 1 度が緯度の高い所で短くなる分を縮めて、幅と同じ物差しにする
+        const run = Math.hypot(dx * Math.max(Math.cos(((a.y + b.y) * Math.PI) / 360), 0.2), dy);
+        const ux = dx / length;
+        const uy = dy / length;
+        borderAlong.push(-1, run, ux, uy, -1, run, ux, uy, 1, run, ux, uy, 1, run, ux, uy);
         borderIndex.push(at, at + 1, at + 2, at + 2, at + 1, at + 3);
       }
-    }
+    });
   }
   const offsets: number[] = [];
   if (max > 180) offsets.push(-360);
   if (min < -180) offsets.push(360);
   return {
-    fill: toGeometry(fillPositions, null, null, fillIndex, offsets),
-    border: toGeometry(borderPositions, borderAcross, borderOffsets, borderIndex, offsets),
+    fill: toGeometry(fillPositions, null, null, null, fillIndex, offsets),
+    border: toGeometry(borderPositions, borderAcross, borderOffsets, borderAlong, borderIndex, offsets),
   };
 }
 
-function toGeometry(positions: number[], across: number[] | null, shifts: number[] | null, index: number[], offsets: number[]): THREE.BufferGeometry {
+function toGeometry(
+  positions: number[],
+  across: number[] | null,
+  shifts: number[] | null,
+  along: number[] | null,
+  index: number[],
+  offsets: number[],
+): THREE.BufferGeometry {
   const count = positions.length / 3;
   const copies = offsets.length + 1;
   const allPositions = new Float32Array(positions.length * copies);
   const allAcross = new Float32Array(count * copies);
   const allShifts = new Float32Array(count * copies * 2);
+  const allAlong = along ? new Float32Array(count * copies * 4) : null;
+  if (allAlong && along) for (let copy = 0; copy < copies; copy++) allAlong.set(along, copy * count * 4);
   const allIndex = new Uint32Array(index.length * copies);
   [0, ...offsets].forEach((offset, copy) => {
     for (let i = 0; i < count; i++) {
@@ -553,6 +748,7 @@ function toGeometry(positions: number[], across: number[] | null, shifts: number
   geometry.setAttribute('position', new THREE.BufferAttribute(allPositions, 3));
   geometry.setAttribute('across', new THREE.BufferAttribute(allAcross, 1));
   geometry.setAttribute('offset', new THREE.BufferAttribute(allShifts, 2));
+  if (allAlong) geometry.setAttribute('along', new THREE.BufferAttribute(allAlong, 4));
   geometry.setIndex(new THREE.BufferAttribute(allIndex, 1));
   return geometry;
 }

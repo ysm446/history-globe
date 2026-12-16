@@ -12,6 +12,12 @@ const GROUPINGS: ReadonlyArray<{ value: TerritoryGrouping; label: string }> = [
   { value: 'split', label: '帝国: 分ける' },
 ];
 
+export type TerritoryStyle = 'fill' | 'edge';
+const STYLES: ReadonlyArray<{ value: TerritoryStyle; label: string }> = [
+  { value: 'fill', label: '領土: 塗り' },
+  { value: 'edge', label: '領土: 輪郭' },
+];
+
 // ツアーの場面や MCP から渡す、年と見せ方の指定。省いた項目は今のまま
 export interface HistorySetting {
   year?: number | null; // 見せる年 (紀元前は負)。null は現代
@@ -19,6 +25,7 @@ export interface HistorySetting {
   seconds?: number; // to まで進めるのにかける秒数
   map?: boolean; // 勢力図
   grouping?: TerritoryGrouping;
+  style?: TerritoryStyle; // 領土の塗り方。fill は塗りつぶし、edge は縁を濃くして内側へ薄くする
   events?: boolean; // 出来事 (戦い) の印と名前
 }
 
@@ -27,6 +34,7 @@ export interface HistoryState {
   year: number | null;
   map: boolean;
   grouping: TerritoryGrouping;
+  style: TerritoryStyle;
   events: boolean;
 }
 
@@ -42,13 +50,16 @@ export function initYearControl(
   onMap: (on: boolean) => void,
   onGrouping: (grouping: TerritoryGrouping) => void,
   onEvents: (on: boolean) => void,
+  onStyle: (style: TerritoryStyle) => void,
 ) {
   const slider = el<HTMLInputElement>('year-slider');
   const label = el('year-label');
   const mapButton = el('territory-map');
   const groupingButton = el('territory-grouping');
   const eventsButton = el('history-events');
+  const styleButton = el('territory-style');
   let grouping = 0;
+  let style = 0;
   let year = LAST_YEAR;
 
   slider.min = '0';
@@ -70,6 +81,7 @@ export function initYearControl(
     mapButton.toggleAttribute('disabled', modern);
     groupingButton.toggleAttribute('disabled', modern);
     eventsButton.toggleAttribute('disabled', modern);
+    styleButton.toggleAttribute('disabled', modern);
     onYear(modern ? null : year);
   }
 
@@ -160,6 +172,15 @@ export function initYearControl(
     groupingButton.textContent = GROUPINGS[grouping].label;
     onGrouping(GROUPINGS[grouping].value);
   }
+  function setStyle(index: number): void {
+    style = index;
+    styleButton.textContent = STYLES[style].label;
+    onStyle(STYLES[style].value);
+  }
+  styleButton.addEventListener('click', () => {
+    setStyle((style + 1) % STYLES.length);
+    styleButton.blur();
+  });
   let events = true;
   function setEvents(on: boolean): void {
     events = on;
@@ -188,7 +209,7 @@ export function initYearControl(
       show(next ?? LAST_YEAR, true);
     },
     state(): HistoryState {
-      return { year: year === LAST_YEAR ? null : year, map, grouping: GROUPINGS[grouping].value, events };
+      return { year: year === LAST_YEAR ? null : year, map, grouping: GROUPINGS[grouping].value, style: STYLES[style].value, events };
     },
     // ツアーの場面や MCP からの指定。画面のボタンとスライダーも同じ状態になる
     apply(setting: HistorySetting): void {
@@ -200,6 +221,8 @@ export function initYearControl(
       if (setting.events !== undefined && setting.events !== events) setEvents(setting.events);
       const wanted = GROUPINGS.findIndex((entry) => entry.value === setting.grouping);
       if (wanted >= 0 && wanted !== grouping) setGrouping(wanted);
+      const wantedStyle = STYLES.findIndex((entry) => entry.value === setting.style);
+      if (wantedStyle >= 0 && wantedStyle !== style) setStyle(wantedStyle);
       if (setting.to !== undefined) {
         setPlaying(false);
         startSweep(setting.to, setting.seconds ?? SWEEP_SECONDS);

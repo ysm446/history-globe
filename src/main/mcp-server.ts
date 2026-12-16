@@ -96,6 +96,7 @@ const history = {
     .enum(['auto', 'merged', 'split'])
     .optional()
     .describe('帝国などの見せ方。merged は全体を 1 色、split は構成する国ごと、auto は引いているとまとめ、寄ると分ける'),
+  style: z.enum(['fill', 'edge']).optional().describe('領土の塗り方。fill は国の中を同じ濃さで塗る。edge は縁を濃くして内側へ薄くし、地形が透けて見える'),
   events: z.boolean().optional().describe('その年のあたりにあった戦いの印と名前を出すか (既定は出す)。矢印や字幕を主役にしたい場面では false'),
 };
 const latLon = z.tuple([z.number().min(-90).max(90), z.number().min(-180).max(180)]);

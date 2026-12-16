@@ -680,6 +680,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
 
   // 帝国などの全体をまとめて 1 色で見せるか、構成する国ごとに分けるか。auto は引いているとまとめ、寄ると分ける
   let territoryGrouping: 'auto' | 'merged' | 'split' = 'auto';
+  let territoryStyle: 'fill' | 'edge' = 'fill';
   let territorySplit = 0; // 分けたほうを見せる割合 (0〜1)
   let territoryNamesView: TerritoryView = 'merged'; // 名前を出しているほう
   // カメラの高さ (レンズの分を換算、地球の半径が 1)。これより高ければまとめ、低ければ分ける。間は混ぜる
@@ -743,6 +744,7 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     const data = new Territories(source, new Int16Array(points.slice().buffer));
     territories = data;
     territoryLayer = new TerritoryLayer(data, renderer);
+    territoryLayer.setStyle(territoryStyle);
     showHistoryYear();
   }
 
@@ -2478,6 +2480,10 @@ export function initGlobe(onSelectCity: (place: DemoPlace) => void, onViewChange
     },
     setTerritoryGrouping(grouping: 'auto' | 'merged' | 'split'): void {
       territoryGrouping = grouping;
+    },
+    setTerritoryStyle(style: 'fill' | 'edge'): void {
+      territoryStyle = style;
+      territoryLayer?.setStyle(style);
     },
     setViewTime(at: Date | null): void {
       viewTime = at;
