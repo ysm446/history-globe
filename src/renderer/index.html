@@ -1,0 +1,620 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src weather-audio:"
+    />
+    <title>Weather Globe</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <div id="planet-labels" hidden></div>
+    <div id="solar-labels" hidden></div>
+    <div id="city-labels" hidden></div>
+    <div id="country-labels" hidden></div>
+    <div id="terrain-labels" hidden></div>
+    <div id="highlight-labels"></div>
+
+    <div id="marker" hidden>
+      <span class="marker-dot"></span>
+      <span id="marker-label" class="marker-label"></span>
+    </div>
+
+    <div id="top-left">
+      <div id="clock" role="button" tabindex="0" title="ホームへ戻る" aria-label="ホームへ戻る">
+        <div id="clock-main">
+        <div id="clock-place" hidden>
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M12 2a8 8 0 0 0-8 8c0 5.4 6.2 11.2 7.3 11.8a1.3 1.3 0 0 0 1.4 0C13.8 21.2 20 15.4 20 10a8 8 0 0 0-8-8Zm0 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6Z" /></svg>
+          <span id="clock-place-name"></span>
+        </div>
+        <div id="clock-weather" hidden>
+          <span id="clock-icon"></span>
+          <div id="clock-temperature"></div>
+        </div>
+        </div>
+      </div>
+      <div id="time-column">
+      <div id="time-panel">
+        <div id="time-head">
+          <time id="clock-time"></time>
+          <div id="clock-date" role="button" tabindex="0" aria-haspopup="menu" aria-expanded="false" aria-controls="date-menu" title="日付を選ぶ (3 日前まで)"></div>
+        </div>
+        <div id="time-control" class="range-row"><input id="time-slider" type="range" aria-label="過去の時刻" /></div>
+        <div id="sun-marks" aria-hidden="true"></div>
+      </div>
+      <div id="detail-panel">
+      <details id="fold-details" class="panel-fold" open>
+        <summary>詳細</summary>
+        <div id="clock-details" hidden>
+          <dl class="detail-row">
+            <div><svg class="sun-icon" viewBox="0 0 32 24" width="32" height="24" aria-hidden="true"><path d="M2 21h28M9 21a7 7 0 0 1 14 0M16 10V8M6.8 13.8 5.4 12.4M25.2 13.8l1.4-1.4M3 18H1M31 18h-2" /><path d="M16 0v5M13.5 2.5 16 0l2.5 2.5" /></svg><dt>日の出</dt><dd id="detail-sunrise"></dd></div>
+            <div><svg class="sun-icon" viewBox="0 0 32 24" width="32" height="24" aria-hidden="true"><path d="M2 21h28M9 21a7 7 0 0 1 14 0M16 10V8M6.8 13.8 5.4 12.4M25.2 13.8l1.4-1.4M3 18H1M31 18h-2" /><path d="M16 0v5M13.5 2.5 16 5l2.5-2.5" /></svg><dt>日の入り</dt><dd id="detail-sunset"></dd></div>
+          </dl>
+          <dl class="detail-row">
+            <div><span id="detail-rain-icon"></span><dt>降水</dt><dd id="detail-rain"></dd></div>
+            <div><svg id="detail-humidity-icon" class="detail-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 2c0 0-3 3.5-3 5.5a3 3 0 0 0 6 0c0-2-3-5.5-3-5.5ZM6.5 12c0 0-3 3.5-3 5.5a3 3 0 0 0 6 0c0-2-3-5.5-3-5.5ZM17.5 12c0 0-3 3.5-3 5.5a3 3 0 0 0 6 0c0-2-3-5.5-3-5.5Z" /></svg><dt>湿度</dt><dd id="detail-humidity"></dd></div>
+            <div id="detail-wind-item"><svg class="detail-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 9h11a3 3 0 1 0-3-3M3 13h16a3 3 0 1 1-3 3M3 17h8a2.5 2.5 0 1 1-2.5 2.5" /></svg><dt>風速</dt><dd id="detail-wind"></dd></div>
+          </dl>
+        </div>
+      </details>
+      </div>
+      </div>
+      <div id="fps-counter" hidden></div>
+    </div>
+
+    <div id="top-right">
+      <button id="music-toggle" type="button" aria-pressed="false" aria-label="音楽を再生" title="音楽を再生"><svg id="music-stopped-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13" /><ellipse cx="5.8" cy="18.1" rx="3.4" ry="2.3" transform="rotate(-20 5.8 18.1)" fill="currentColor" /><ellipse cx="17.8" cy="16.1" rx="3.4" ry="2.3" transform="rotate(-20 17.8 16.1)" fill="currentColor" /></svg><svg id="music-playing-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4Z" fill="currentColor" /><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14" /></svg></button>
+      <button id="start-demo" type="button" aria-pressed="false" aria-label="デモを再生" title="デモを再生"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.5v15l12-7.5Z" /></svg></button>
+      <button id="refresh" type="button" aria-label="天気を更新" title="天気を更新"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /></svg></button>
+      <button id="open-help" type="button" aria-label="操作の一覧 (?)" title="操作の一覧 (?)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M9.2 9.3a2.9 2.9 0 0 1 5.6 1c0 1.9-2.8 2.6-2.8 4.2" /><circle cx="12" cy="17.6" r="0.4" fill="currentColor" /></svg></button>
+      <button id="open-settings" type="button" aria-label="設定" title="設定"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.82 1.17V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-2.82-1.12l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.09 14H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.11-2.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 2.82 1.17l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.91 10H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg></button>
+    </div>
+
+    <div id="bottom-right">
+      <div id="scale-bar" title="画面の中心での縮尺" hidden>
+        <span id="scale-bar-label"></span>
+        <span id="scale-bar-line"></span>
+      </div>
+      <div id="bottom-right-lead">
+        <button id="display-toggle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="display-menu" title="国境線や名前の表示を切り替える">表示</button>
+        <div id="camera-style" role="group" aria-label="地域ビューのカメラ" hidden>
+          <button type="button" data-style="orbit" aria-pressed="true" title="中心の地点のまわりを回る(V で切り替え)">旋回</button>
+          <button type="button" data-style="cruise" aria-pressed="false" title="カメラが単体で飛ぶ(V で切り替え)">巡航</button>
+        </div>
+        <div id="mode-switch" role="group" aria-label="地図の表示モード">
+          <button type="button" data-mode="normal" aria-pressed="false">通常</button>
+          <button type="button" data-mode="weather" aria-pressed="false">天気</button>
+          <button type="button" data-mode="wind" aria-pressed="false">風速</button>
+        </div>
+      </div>
+      <div id="view-switch" role="group" aria-label="視点">
+        <button type="button" data-view="solar" aria-pressed="false">太陽系</button>
+        <button type="button" data-view="globe" aria-pressed="true">地球</button>
+        <button type="button" data-view="region" aria-pressed="false">地域</button>
+      </div>
+    </div>
+
+    <div id="demo-caption" hidden></div>
+    <div id="top-center">
+      <div id="view-hint">左ドラッグで回転、右ドラッグで移動、ホイールで拡大縮小、WASD で回転と傾き、Q/E で自動旋回、V で巡航モード、矢印キーで次の都市へ、Ctrl+数字で視点を保存、数字で呼び出し</div>
+      <div id="demo-hint" role="status" hidden>地球のクリックかキー操作で終了</div>
+      <div id="heading-tape" aria-hidden="true"></div>
+    </div>
+
+    <div id="panels">
+    <div id="right-stack">
+    <div id="weather-status" role="status"></div>
+
+    <section id="camera-panel">
+      <details id="fold-camera" class="panel-fold">
+        <summary>カメラ</summary>
+        <dl id="camera-readout">
+          <div><dt>高度</dt><dd id="camera-altitude"></dd></div>
+          <div><dt>対地速度</dt><dd id="camera-speed"></dd></div>
+          <div><dt>中心の緯度</dt><dd id="camera-latitude"></dd></div>
+          <div><dt>中心の経度</dt><dd id="camera-longitude"></dd></div>
+          <div><dt>方位</dt><dd id="camera-heading"></dd></div>
+          <div><dt>傾き</dt><dd id="camera-tilt"></dd></div>
+          <div><dt>レンズ</dt><dd id="camera-lens"></dd></div>
+          <div><dt>露出</dt><dd id="camera-exposure"></dd></div>
+        </dl>
+        <label id="camera-exposure-row" class="camera-check" title="太陽が画面に入ると絞り、夜側を見ているときは少し開けます。F 値を変えても明るさが変わらないように合わせます(通常・天気モード)"><input id="camera-auto-exposure" type="checkbox" />自動露出</label>
+        <label id="camera-dof-row" class="camera-check" title="画面の中心にピントを合わせ、奥や手前へ離れるほどぼかします(通常・天気モード)"><input id="camera-dof" type="checkbox" />被写界深度</label>
+        <div id="camera-f-number-row" title="レンズの絞り。小さいほどぼけが強くなります。自動露出がオフのときは、小さいほど明るくなります(1 段で 2 倍)。被写界深度がオンのときに効きます">
+          <label for="camera-f-number">F 値</label>
+          <div class="range-row">
+            <input id="camera-f-number" type="range" min="0" max="24" step="1" />
+            <output id="camera-f-number-value" for="camera-f-number"></output>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <section id="tour-panel">
+      <details id="fold-tours" class="panel-fold" open>
+        <summary>ツアー</summary>
+        <form id="tour-save" hidden>
+          <input id="tour-save-title" type="text" aria-label="ツアーの名前" placeholder="ツアーの名前" />
+          <button type="submit">保存</button>
+        </form>
+        <ul id="tour-list"></ul>
+        <p id="tour-empty" class="tour-note">保存したツアーはありません。MCP から再生したツアーを、ここで保存できます</p>
+        <p id="tour-status" class="tour-note" role="status"></p>
+      </details>
+    </section>
+    </div>
+
+    <div id="forecasts" hidden>
+      <section class="forecast-panel">
+        <details id="fold-hourly" class="panel-fold" open>
+        <summary>24時間天気</summary>
+        <table class="forecast-table hourly-table">
+          <tbody>
+            <tr id="hourly-time" aria-label="時刻"></tr>
+            <tr id="hourly-icon" aria-label="天気"></tr>
+            <tr id="hourly-temperature" aria-label="気温"></tr>
+            <tr id="hourly-line" aria-label="気温の変化"><td id="hourly-line-cell"></td></tr>
+            <tr id="hourly-rain" aria-label="降水"></tr>
+          </tbody>
+        </table>
+        </details>
+      </section>
+      <section class="forecast-panel">
+        <details id="fold-weekly" class="panel-fold" open>
+        <summary title="今日の欄は、今の時刻から先の予報で出しています">週間天気</summary>
+        <table class="forecast-table">
+          <tbody>
+            <tr id="weekly-day"><th scope="row">日付</th></tr>
+            <tr id="weekly-icon"><th scope="row">天気</th></tr>
+            <tr id="weekly-high"><th scope="row">最高</th></tr>
+            <tr id="weekly-low"><th scope="row">最低</th></tr>
+            <tr id="weekly-rain"><th scope="row">降水</th></tr>
+          </tbody>
+        </table>
+        </details>
+      </section>
+    </div>
+    </div>
+
+    <!-- 下の中央。地域ビューの高解像度の画像の読み込み状況、取得中の知らせ、風速の凡例、データを取得できないときの知らせ。
+         データの出典と時刻は設定画面の「情報」に出す -->
+    <!-- ツアーの字幕。下の段 (操作のボタン、読み込み状況) より上に出す -->
+    <div id="tour-caption" role="status"></div>
+    <div id="bottom-center">
+      <div id="bookmark-status" role="status" hidden></div>
+      <div id="view-status" role="status" hidden></div>
+      <!-- 天気、雲、風の取得中の知らせ (loading-status.ts) -->
+      <div id="loading-status" role="status" hidden></div>
+      <div id="layer-info" hidden>
+        <div class="legend-bar" id="legend-bar"></div>
+        <div class="legend-scale"><span>0</span><span>風速 m/s</span><span id="legend-max"></span></div>
+        <div id="layer-source"></div>
+      </div>
+      <div id="population-legend" hidden>
+        <div class="legend-bar" id="population-legend-bar"></div>
+        <div class="legend-scale" id="population-legend-scale"></div>
+        <div class="legend-caption">人口密度 人/km²(GHS-POP 2025 年推計)</div>
+      </div>
+    </div>
+
+    <div id="screenshot-toast" role="status" hidden>
+      <button id="screenshot-toast-open" type="button">
+        <span id="screenshot-toast-title"></span>
+        <span id="screenshot-toast-file"></span>
+        <span id="screenshot-toast-hint"></span>
+      </button>
+      <button id="screenshot-toast-close" type="button" aria-label="閉じる">✕</button>
+    </div>
+
+    <div id="display-menu" role="group" aria-label="表示の切り替え" hidden></div>
+    <div id="date-menu" role="menu" aria-label="日付" hidden></div>
+
+    <div id="music-popup" hidden>
+      <input id="music-volume" type="range" min="0" max="100" step="1" aria-label="音量" />
+      <p id="music-status" role="status"></p>
+    </div>
+
+    <dialog id="key-help" aria-labelledby="key-help-title">
+      <form method="dialog" class="settings-head">
+        <h2 id="key-help-title">操作の一覧</h2>
+        <button value="close">閉じる</button>
+      </form>
+      <div id="key-help-body"></div>
+    </dialog>
+
+    <dialog id="settings">
+      <form method="dialog" class="settings-head">
+        <h2>設定</h2>
+        <button id="close-settings" value="close">閉じる</button>
+      </form>
+
+      <div class="settings-tabs" role="tablist" aria-label="設定の項目">
+        <button id="tab-location" type="button" role="tab" aria-controls="panel-location">場所</button>
+        <button id="tab-display" type="button" role="tab" aria-controls="panel-display">表示</button>
+        <button id="tab-performance" type="button" role="tab" aria-controls="panel-performance">パフォーマンス</button>
+        <button id="tab-graphics" type="button" role="tab" aria-controls="panel-graphics">グラフィックス</button>
+        <button id="tab-clouds" type="button" role="tab" aria-controls="panel-clouds">雲</button>
+        <button id="tab-camera" type="button" role="tab" aria-controls="panel-camera">カメラ</button>
+        <button id="tab-music" type="button" role="tab" aria-controls="panel-music">音楽</button>
+        <button id="tab-credit" type="button" role="tab" aria-controls="panel-credit">情報</button>
+      </div>
+
+      <div class="settings-panels">
+      <section id="panel-location" role="tabpanel" aria-labelledby="tab-location">
+        <p id="current-location" class="settings-help"></p>
+        <form id="location-form" class="field-row">
+          <input id="location-query" type="search" placeholder="市区町村や都市名(例: 札幌、Paris)" aria-label="地名" />
+          <button type="submit">検索</button>
+        </form>
+        <p id="location-status" class="settings-help" role="status"></p>
+        <ul id="location-results"></ul>
+      </section>
+
+      <section id="panel-display" role="tabpanel" aria-labelledby="tab-display" hidden>
+        <h3 class="settings-subhead">地図</h3>
+        <div class="check-line">
+          <label class="check-row" data-help="海岸線と国境線を地球に重ねます。風速モードでは設定にかかわらず描きます。既定: オン"><input id="map-lines-toggle" type="checkbox" />海岸線と国境線を表示(通常・天気モード)</label>
+          <button class="reset-button" data-reset="show_map_lines" type="button" aria-label="海岸線と国境線の表示を既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="field-grid">
+          <label for="border-opacity" data-help="国境線の濃さ。地球ビューと地域ビューでそれぞれ見やすい濃さに対する倍率で、風速モードにも効きます。既定: 100%">国境線の濃さ</label>
+          <div class="range-row">
+            <input id="border-opacity" type="range" min="0" max="300" step="10" />
+            <output id="border-opacity-value" for="border-opacity"></output>
+          </div>
+          <button class="reset-button" data-reset="border_opacity" type="button" aria-label="国境線の濃さを既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="check-line">
+          <label class="check-row" data-help="地球の上に都市名を出します。ズームするほど出る都市が増え、クリックするとその都市の天気に切り替わります。既定: オン"><input id="city-labels-toggle" type="checkbox" />都市ラベルを表示(クリックでその都市の天気に切り替え)</label>
+          <button class="reset-button" data-reset="show_city_labels" type="button" aria-label="都市ラベルの表示を既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="check-line">
+          <label class="check-row" data-help="地球の上に国名と国旗を出します。引いているときは大きな国だけ、寄るほど小さな国まで出ます。都市ラベルとは重なりません。既定: オフ"><input id="country-labels-toggle" type="checkbox" />国名を表示(国旗付き)</label>
+          <button class="reset-button" data-reset="show_country_labels" type="button" aria-label="国名の表示を既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="check-line">
+          <label class="check-row" data-help="地球の上に山脈、砂漠、高原、平野、盆地、川、湖などの名前を出します。川の名前は、日本語の名前が定まっている主な川だけです。引いているときは大きな地形だけ、寄るほど小さな地形まで出ます。地域ビューで寄ると、山の頂を標高付きで出します。都市名と国名とは重なりません。既定: オフ"><input id="terrain-labels-toggle" type="checkbox" />地形の名前を表示(山脈、砂漠、川、湖、山の頂など)</label>
+          <button class="reset-button" data-reset="show_terrain_labels" type="button" aria-label="地形の名前の表示を既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="check-line">
+          <label class="check-row" data-help="地表に人口密度(人/km²)を色の濃さで重ねます。GHS-POP の 2025 年の推計値を約 5km 四方にまとめたもので、人が住んでいない所は塗りません。風速モードと太陽系では出ません。既定: オフ"><input id="population-toggle" type="checkbox" />人口の分布を表示(通常・天気モード)</label>
+          <button class="reset-button" data-reset="show_population" type="button" aria-label="人口の分布の表示を既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="field-grid">
+          <label for="population-style" data-help="人口の分布の描き方。点は地表に同じ間隔で並べ、マスの中心の人口密度の色を付けます。間隔は画面の上でほぼ一定になるよう、寄るほど細かくなります。「色と大きさ」は密な所ほど点を大きくします。既定: 点(色と大きさ)">人口の分布の描き方</label>
+          <select id="population-style">
+            <option value="dots">点(色と大きさ)</option>
+            <option value="dots_flat">点(色だけ)</option>
+            <option value="heatmap">ヒートマップ</option>
+          </select>
+          <button class="reset-button" data-reset="population_style" type="button" aria-label="人口の分布の描き方を既定に戻す" title="既定に戻す"></button>
+        </div>
+        <h3 class="settings-subhead">空</h3>
+        <div class="field-grid">
+          <label for="star-brightness" data-help="星と惑星の明るさの倍率。互いの明るさの比は変わりません。実際は昼の地球に合わせた露出で星は写らないので、×1 でも見やすさのために明るくしています。既定: ×1.00">星の明るさ</label>
+          <div class="range-row">
+            <input id="star-brightness" type="range" min="-3" max="3" step="0.25" />
+            <output id="star-brightness-value" for="star-brightness"></output>
+          </div>
+          <button class="reset-button" data-reset="star_brightness" type="button" aria-label="星の明るさを既定に戻す" title="既定に戻す"></button>
+          <label for="space-tint" data-help="背景の宇宙の青さ。実際の宇宙は空気がなく光を散らさないので、0% の真っ黒が写真どおりです。既定: 100%">宇宙の青み</label>
+          <div class="range-row">
+            <input id="space-tint" type="range" min="0" max="100" step="5" />
+            <output id="space-tint-value" for="space-tint"></output>
+          </div>
+          <button class="reset-button" data-reset="space_tint" type="button" aria-label="宇宙の青みを既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="check-line">
+          <label class="check-row" data-help="星空の惑星の点に名前を添えます。既定: オン"><input id="planet-labels-toggle" type="checkbox" />惑星の名前を表示(通常・天気モード)</label>
+          <button class="reset-button" data-reset="show_planet_labels" type="button" aria-label="惑星の名前の表示を既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="check-line">
+          <label class="check-row" data-help="星空に星座の線を引きます。星と同じく、被写界深度がオンのときは遠くほどぼけます。既定: オフ"><input id="constellations-toggle" type="checkbox" />星座の線を表示(通常・天気モード)</label>
+          <button class="reset-button" data-reset="show_constellations" type="button" aria-label="星座の線の表示を既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="check-line">
+          <label class="check-row" data-help="星の明るさを星ごとにゆっくり揺らし、きらめいて見せます。明滅はしません。実際の宇宙では空気がないので星は瞬かず、見た目のためのものです。惑星は揺らしません。既定: オン"><input id="twinkle-toggle" type="checkbox" />星のきらめき</label>
+          <button class="reset-button" data-reset="star_twinkle" type="button" aria-label="星のきらめきを既定に戻す" title="既定に戻す"></button>
+        </div>
+        <h3 class="settings-subhead">画面</h3>
+        <div class="field-grid">
+          <label for="ui-font" data-help="画面の文字のフォント。PC に入っていないフォントは候補に出ません。既定: Noto Sans JP">日本語フォント</label>
+          <select id="ui-font">
+            <option value="noto-sans-jp">Noto Sans JP</option>
+            <option value="yu-gothic-ui">游ゴシック UI</option>
+            <option value="meiryo-ui">メイリオ UI</option>
+            <option value="biz-udp-gothic">BIZ UDPゴシック</option>
+            <option value="yu-mincho">游明朝</option>
+          </select>
+          <button class="reset-button" data-reset="ui_font" type="button" aria-label="日本語フォントを既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="check-line">
+          <label class="check-row" data-help="毎秒の描画回数を画面に出します。既定: オフ"><input id="fps-toggle" type="checkbox" />FPS を表示</label>
+          <button class="reset-button" data-reset="show_fps" type="button" aria-label="FPS の表示を既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="check-line">
+          <label class="check-row" data-help="地域ビューで動いている間、画面の上に方角の目盛りを出します。止まると消えます。既定: オン"><input id="heading-tape-toggle" type="checkbox" />方位のメーターを表示</label>
+          <button class="reset-button" data-reset="show_heading_tape" type="button" aria-label="方位のメーターの表示を既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="check-line">
+          <label class="check-row" data-help="右下に、画面の中心での縮尺のバーを出します。地球全体が見えるほど引いたときと太陽系では出ません。既定: オン"><input id="scale-bar-toggle" type="checkbox" />縮尺のバーを表示</label>
+          <button class="reset-button" data-reset="show_scale_bar" type="button" aria-label="縮尺のバーの表示を既定に戻す" title="既定に戻す"></button>
+        </div>
+        <h3 class="settings-subhead">パネル</h3>
+        <div class="check-line">
+          <label class="check-row" data-help="左下の 24 時間の予報のパネルを出します。オフにすると見出しごと隠します。既定: オン"><input id="hourly-panel-toggle" type="checkbox" />24時間天気のパネルを表示</label>
+          <button class="reset-button" data-reset="show_hourly_panel" type="button" aria-label="24時間天気のパネルの表示を既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="check-line">
+          <label class="check-row" data-help="左下の週間予報のパネルを出します。オフにすると見出しごと隠します。既定: オン"><input id="weekly-panel-toggle" type="checkbox" />週間天気のパネルを表示</label>
+          <button class="reset-button" data-reset="show_weekly_panel" type="button" aria-label="週間天気のパネルの表示を既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="check-line">
+          <label class="check-row" data-help="時計の下の、日の出、日の入り、降水、湿度、風速のパネルを出します。オフにすると見出しごと隠します。既定: オン"><input id="details-panel-toggle" type="checkbox" />詳細のパネルを表示</label>
+          <button class="reset-button" data-reset="show_details_panel" type="button" aria-label="詳細のパネルの表示を既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="check-line">
+          <label class="check-row" data-help="右上のカメラのパネルを出します。オフにすると見出しごと隠します。既定: オン"><input id="camera-panel-toggle" type="checkbox" />カメラのパネルを表示</label>
+          <button class="reset-button" data-reset="show_camera_panel" type="button" aria-label="カメラのパネルの表示を既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="check-line">
+          <label class="check-row" data-help="右上の、保存したツアーのパネルを出します。オフにすると見出しごと隠します。既定: オン"><input id="tour-panel-toggle" type="checkbox" />ツアーのパネルを表示</label>
+          <button class="reset-button" data-reset="show_tour_panel" type="button" aria-label="ツアーのパネルの表示を既定に戻す" title="既定に戻す"></button>
+        </div>
+        <h3 class="settings-subhead">操作</h3>
+        <div class="field-grid">
+          <label for="cruise-mode" data-help="地域ビューの巡航モードの W/S の効き方。アナログ式は押している間に速さが変わり、段階式は 1 回押すごとに 1 段(2 倍)変わります。既定: アナログ式">巡航の操作</label>
+          <select id="cruise-mode">
+            <option value="analog">アナログ式</option>
+            <option value="stepped">段階式</option>
+          </select>
+          <button class="reset-button" data-reset="cruise_mode" type="button" aria-label="巡航の操作を既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="check-line">
+          <label class="check-row" data-help="巡航モードで A/D で曲がるときに、曲がる向きへ画面を傾けます。既定: オン"><input id="cruise-bank-toggle" type="checkbox" />巡航で曲がるときに画面を傾ける</label>
+          <button class="reset-button" data-reset="cruise_bank" type="button" aria-label="巡航で曲がるときの傾きを既定に戻す" title="既定に戻す"></button>
+        </div>
+        <button class="reset-all" data-reset-section type="button">すべて既定に戻す</button>
+      </section>
+
+      <section id="panel-performance" role="tabpanel" aria-labelledby="tab-performance" hidden>
+        <div class="field-grid">
+          <label for="fps-limit" data-help="描画の毎秒の回数の上限。モニターに合わせると最もなめらかで、下げると GPU の負荷と発熱が減ります。既定: モニターに合わせる">FPS 上限</label>
+          <select id="fps-limit">
+            <option value="0">モニターに合わせる</option>
+            <option value="120">120</option>
+            <option value="60">60</option>
+            <option value="30">30</option>
+          </select>
+          <button class="reset-button" data-reset="fps_limit" type="button" aria-label="FPS 上限を既定に戻す" title="既定に戻す"></button>
+          <label for="render-scale" data-help="地球を描く解像度。下げると軽くなりますが、縁や雲がぼやけます。文字の大きさは変わりません。既定: 100%">描画解像度</label>
+          <select id="render-scale">
+            <option value="100">100%(鮮明)</option>
+            <option value="75">75%</option>
+            <option value="50">50%(軽い)</option>
+          </select>
+          <button class="reset-button" data-reset="render_scale" type="button" aria-label="描画解像度を既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="check-line">
+          <label class="check-row" data-help="地域ビューで、視点のまわりに NASA GIBS の 500m の画像を取得して重ねます。通信とメモリを使います。既定: オン"><input id="region-detail-toggle" type="checkbox" />地域ビューの高解像度の画像(NASA から取得)</label>
+          <button class="reset-button" data-reset="region_detail" type="button" aria-label="地域ビューの高解像度の画像を既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="check-line">
+          <label class="check-row" data-help="高解像度の画像に、地形の陰影が焼き込まれたもの(NASA Blue Marble Shaded Relief)を使います。陰は北西から光を当てた固定のもので、太陽の向きとは関係ありません。オフにすると陰影のない画像(Blue Marble Next Generation)を使います。どちらも一度取得した分は保存し、切り替えても消しません。既定: オン"><input id="region-relief-toggle" type="checkbox" />高解像度の画像に地形の陰影を付ける</label>
+          <button class="reset-button" data-reset="region_relief" type="button" aria-label="地形の陰影を既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="field-grid">
+          <label for="terrain-shading" data-help="陰影のない画像のときに、標高(AWS Terrain Tiles)から求めた傾きで、太陽の向きに合わせて地形に陰を付けます。高さを何倍に強調するかの倍率で、0 で付けません。標高のタイルを取得して保存します。地形の陰影を付ける設定がオンのときは使いません。既定: ×2.0">太陽の向きで付ける地形の陰</label>
+          <div class="range-row">
+            <input id="terrain-shading" type="range" min="0" max="16" step="1" />
+            <output id="terrain-shading-value" for="terrain-shading"></output>
+          </div>
+          <button class="reset-button" data-reset="terrain_shading" type="button" aria-label="太陽の向きで付ける地形の陰を既定に戻す" title="既定に戻す"></button>
+        </div>
+        <h3 class="settings-subhead">録画</h3>
+        <div class="field-grid">
+          <label for="recording-fps" data-help="Ctrl+F12 で録画するときの毎秒のコマ数。60 はなめらかですが、描画と書き出しが重なって GPU の負荷が増え、追いつかないとコマが落ちます。FPS 上限より大きくはなりません。F11 で、ウィンドウを録画用の 1920×1080(表示倍率 100% と同じ構図)に切り替え、もう一度押すと戻ります(録画中は切り替えられません)。既定: 30">録画のコマ数</label>
+          <select id="recording-fps">
+            <option value="30">30</option>
+            <option value="60">60</option>
+          </select>
+          <button class="reset-button" data-reset="recording_fps" type="button" aria-label="録画のコマ数を既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="check-line">
+          <label class="check-row" data-help="録画にマウスポインタを入れます。オフのときは、録画している間、このウィンドウの上ではポインタを消します(録画を止めると戻ります)。既定: オフ"><input id="recording-cursor-toggle" type="checkbox" />録画にマウスポインタを入れる</label>
+          <button class="reset-button" data-reset="recording_cursor" type="button" aria-label="録画にマウスポインタを入れるかを既定に戻す" title="既定に戻す"></button>
+        </div>
+        <h3 class="settings-subhead">外部との連携</h3>
+        <div class="check-line">
+          <label class="check-row" data-help="Claude Code などの MCP クライアントから、カメラ、ハイライト、字幕、ツアーを動かせるようにします。http://127.0.0.1:47815/mcp で待ち受け、この PC の中からだけつながります(同じ PC のほかのアプリからも呼べます)。既定: オフ"><input id="mcp-server-toggle" type="checkbox" />MCP サーバー(Claude Code などから操作)</label>
+          <button class="reset-button" data-reset="mcp_server" type="button" aria-label="MCP サーバーを既定に戻す" title="既定に戻す"></button>
+        </div>
+        <h3 class="settings-subhead">デバッグ</h3>
+        <div class="check-line">
+          <label class="check-row" data-help="動作確認用。地表のメッシュ(三角形の分割)の上に黒い線を重ねます。雲がある所では、線は雲の下に隠れます。既定: オフ"><input id="wireframe-toggle" type="checkbox" />ワイヤーフレーム(地表のメッシュを線で表示)</label>
+          <button class="reset-button" data-reset="wireframe" type="button" aria-label="ワイヤーフレームを既定に戻す" title="既定に戻す"></button>
+        </div>
+        <button class="reset-all" data-reset-section type="button">すべて既定に戻す</button>
+      </section>
+      <section id="panel-graphics" role="tabpanel" aria-labelledby="tab-graphics" hidden>
+        <div class="field-grid">
+          <label for="region-bloom" data-help="地域ビューでの光のにじみの強さ。地球ビューを 100% とした倍率です。既定: 50%">地域ビューのにじみ</label>
+          <div class="range-row">
+            <input id="region-bloom" type="range" min="0" max="100" step="5" />
+            <output id="region-bloom-value" for="region-bloom"></output>
+          </div>
+          <button class="reset-button" data-reset="region_bloom" type="button" aria-label="地域ビューのにじみを既定に戻す" title="既定に戻す"></button>
+          <label for="city-glow" data-help="夜側の街のまわりをふんわり明るくする暈の強さ。低い大気で散った光のつもりのものです。既定: 100%">街明かりのにじみ</label>
+          <div class="range-row">
+            <input id="city-glow" type="range" min="0" max="200" step="5" />
+            <output id="city-glow-value" for="city-glow"></output>
+          </div>
+          <button class="reset-button" data-reset="city_glow" type="button" aria-label="街明かりのにじみを既定に戻す" title="既定に戻す"></button>
+          <label for="glint-strength" data-help="海に映る太陽の光の強さ。100% が NASA の地球の写真に合わせた強さです。既定: 130%">海の反射の強さ</label>
+          <div class="range-row">
+            <input id="glint-strength" type="range" min="0" max="300" step="5" />
+            <output id="glint-strength-value" for="glint-strength"></output>
+          </div>
+          <button class="reset-button" data-reset="glint_strength" type="button" aria-label="海の反射の強さを既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="check-line">
+          <label class="check-row" data-help="夜側の雲と地表を、月の方向と満ち欠けに合わせて照らします。満月で最も明るく、半月では約 8 分の 1 です。既定: オン"><input id="moonlight-toggle" type="checkbox" />月明かり(夜側の雲と地表を、月の位置と満ち欠けに合わせて照らす)</label>
+          <button class="reset-button" data-reset="moonlight" type="button" aria-label="月明かりを既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="check-line">
+          <label class="check-row" data-help="太陽や街明かりなど明るい部分のまわりを光らせます。オフにすると少し軽くなります。既定: オン"><input id="bloom-toggle" type="checkbox" />光のにじみ(通常・天気モード)</label>
+          <button class="reset-button" data-reset="bloom" type="button" aria-label="光のにじみを既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="check-line">
+          <label class="check-row" data-help="太陽が画面に入ったときの、レンズの中で散る光の筋と画面全体のかぶり。日の出と日の入りでは赤くなります。既定: オン"><input id="lens-flare-toggle" type="checkbox" />太陽のまぶしさ(光の筋と画面のかぶり。通常・天気モード)</label>
+          <button class="reset-button" data-reset="lens_flare" type="button" aria-label="太陽のまぶしさを既定に戻す" title="既定に戻す"></button>
+        </div>
+        <button class="reset-all" data-reset-section type="button">すべて既定に戻す</button>
+      </section>
+
+      <section id="panel-clouds" role="tabpanel" aria-labelledby="tab-clouds" hidden>
+        <div class="field-grid">
+          <label for="cloud-shadow" data-help="雲が地表に落とす影の濃さ。太陽が低いほど影は長く伸びます。既定: 55%">雲の影の濃さ</label>
+          <div class="range-row">
+            <input id="cloud-shadow" type="range" min="0" max="100" step="5" />
+            <output id="cloud-shadow-value" for="cloud-shadow"></output>
+          </div>
+          <button class="reset-button" data-reset="cloud_shadow" type="button" aria-label="雲の影の濃さを既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="check-line">
+          <label class="check-row" data-help="地域ビューと、地球ビューで近づいたときに、雲を厚みのある立体で描きます。衛星の雲の濃さから高さを決めます。GPU の負荷が大きく増えます。既定: オン"><input id="volume-clouds-toggle" type="checkbox" />近づいたときに雲を立体で描く(天気モード。重くなります)</label>
+          <button class="reset-button" data-reset="volume_clouds" type="button" aria-label="雲の立体表示を既定に戻す" title="既定に戻す"></button>
+        </div>
+        <p class="settings-help">以下は立体の雲(地域ビューと、地球ビューで近づいたとき)の見た目です。</p>
+        <div class="field-grid">
+          <label for="cloud-resolution" data-help="立体の雲を描く解像度。画面に対する割合で、下げると軽くなります。既定: 50%">雲の解像度</label>
+          <select id="cloud-resolution">
+            <option value="100">100%(鮮明・重い)</option>
+            <option value="75">75%</option>
+            <option value="50">50%(軽い)</option>
+          </select>
+          <button class="reset-button" data-reset="cloud_resolution" type="button" aria-label="雲の解像度を既定に戻す" title="既定に戻す"></button>
+          <label for="cloud-edge-detail" data-help="立体の雲の縁に、衛星データ(約 10km)より細かい形を足す量。既定: 70%">縁の細かさ</label>
+          <div class="range-row">
+            <input id="cloud-edge-detail" type="range" min="0" max="100" step="5" />
+            <output id="cloud-edge-detail-value" for="cloud-edge-detail"></output>
+          </div>
+          <button class="reset-button" data-reset="cloud_edge_detail" type="button" aria-label="縁の細かさを既定に戻す" title="既定に戻す"></button>
+          <label for="cloud-edge-sharpness" data-help="立体の雲の縁のぼけ幅。上げると縁が締まり、下げるとふんわりします。既定: 30%">縁の鋭さ</label>
+          <div class="range-row">
+            <input id="cloud-edge-sharpness" type="range" min="0" max="100" step="5" />
+            <output id="cloud-edge-sharpness-value" for="cloud-edge-sharpness"></output>
+          </div>
+          <button class="reset-button" data-reset="cloud_edge_sharpness" type="button" aria-label="縁の鋭さを既定に戻す" title="既定に戻す"></button>
+          <label for="cloud-puffiness" data-help="立体の雲のかたまりの起伏の強さ。0% で平らに、200% で凸凹が強くなります。既定: 100%">もこもこ</label>
+          <div class="range-row">
+            <input id="cloud-puffiness" type="range" min="0" max="200" step="5" />
+            <output id="cloud-puffiness-value" for="cloud-puffiness"></output>
+          </div>
+          <button class="reset-button" data-reset="cloud_puffiness" type="button" aria-label="もこもこを既定に戻す" title="既定に戻す"></button>
+          <label for="cloud-height" data-help="立体の雲の層の厚さ。100% で上端が約 16km(実際の雲の上限に近い高さ)です。既定: 100%">雲の高さ</label>
+          <div class="range-row">
+            <input id="cloud-height" type="range" min="50" max="300" step="5" />
+            <output id="cloud-height-value" for="cloud-height"></output>
+          </div>
+          <button class="reset-button" data-reset="cloud_height" type="button" aria-label="雲の高さを既定に戻す" title="既定に戻す"></button>
+        </div>
+        <button class="reset-all" data-reset-section type="button">すべて既定に戻す</button>
+      </section>
+
+      <section id="panel-camera" role="tabpanel" aria-labelledby="tab-camera" hidden>
+        <div class="field-grid">
+          <label for="focal-length" data-help="カメラのレンズの焦点距離(フルサイズ換算)。小さいほど広角で地球が丸く大きく歪み、大きいほど望遠で平らに見えます。既定: 24mm">焦点距離</label>
+          <div class="range-row">
+            <input id="focal-length" type="range" min="14" max="70" step="0.1" />
+            <output id="focal-length-value" for="focal-length"></output>
+          </div>
+          <button class="reset-button" data-reset="focal_length" type="button" aria-label="焦点距離を既定に戻す" title="既定に戻す"></button>
+          <label for="field-of-view" data-help="今の窓での縦の画角。焦点距離と連動していて、どちらを動かしても同じです。">画角(縦)</label>
+          <div class="range-row">
+            <input id="field-of-view" type="range" step="0.1" />
+            <output id="field-of-view-value" for="field-of-view"></output>
+          </div>
+          <span></span>
+          <label for="exposure-compensation" data-help="画面全体の明るさの補正。+1 で 2 倍、-1 で半分になります。通常・天気モードで効きます。既定: 0 EV">露出補正</label>
+          <div class="range-row">
+            <input id="exposure-compensation" type="range" min="-2" max="2" step="0.25" />
+            <output id="exposure-compensation-value" for="exposure-compensation"></output>
+          </div>
+          <button class="reset-button" data-reset="exposure_compensation" type="button" aria-label="露出補正を既定に戻す" title="既定に戻す"></button>
+          <label for="f-number" data-help="レンズの絞り。小さいほどぼけが強く、ピントの合う範囲が狭くなります。自動露出がオフのときは、小さいほど明るくなります(1 段で 2 倍、F4 が基準)。オンのときは露出が打ち消すので、明るさは変わりません。被写界深度がオンのときに効きます。既定: F4">F 値</label>
+          <div class="range-row">
+            <input id="f-number" type="range" min="0" max="24" step="1" />
+            <output id="f-number-value" for="f-number"></output>
+          </div>
+          <button class="reset-button" data-reset="f_number" type="button" aria-label="F 値を既定に戻す" title="既定に戻す"></button>
+          <label for="globe-size" data-help="被写界深度で、地球を直径何 m の地球儀に見立てて撮るか。小さいほど模型を近くから撮ることになり、ぼけが強くなります。実物大の地球ではほとんどぼけません。既定: 1.0 m">地球儀の大きさ</label>
+          <div class="range-row">
+            <input id="globe-size" type="range" min="-5" max="15" step="1" />
+            <output id="globe-size-value" for="globe-size"></output>
+          </div>
+          <button class="reset-button" data-reset="globe_size" type="button" aria-label="地球儀の大きさを既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="check-line">
+          <label class="check-row" data-help="太陽が画面に入ると絞り、夜側を見ているときは少し開けます。画面の明るさの実測ではなく、太陽と地球の位置関係から決めます。F 値を変えても明るさが変わらないように合わせます。既定: オン"><input id="exposure-toggle" type="checkbox" />自動露出(通常・天気モード)</label>
+          <button class="reset-button" data-reset="auto_exposure" type="button" aria-label="自動露出を既定に戻す" title="既定に戻す"></button>
+        </div>
+        <div class="check-line">
+          <label class="check-row" data-help="地球を地球儀の模型に見立てて撮ったように、ピントの合った画面の中心から奥や手前へ離れるほどぼかします。地域ビューで寄るほど強く、地球ビューではほとんどぼけません。既定: オン"><input id="depth-of-field-toggle" type="checkbox" />被写界深度(通常・天気モード)</label>
+          <button class="reset-button" data-reset="depth_of_field" type="button" aria-label="被写界深度を既定に戻す" title="既定に戻す"></button>
+        </div>
+        <p class="settings-help">焦点距離はフルサイズ換算です。画角は今の窓での縦の角度で、焦点距離と連動します。露出補正は通常・天気モードで効きます。被写界深度は地球を地球儀の模型に見立てたぼけ方で、F 値が小さいほど、地球儀が小さいほど強くなります。</p>
+        <button class="reset-all" data-reset-section type="button">すべて既定に戻す</button>
+      </section>
+
+      <section id="panel-music" role="tabpanel" aria-labelledby="tab-music" hidden>
+        <p id="audio-file-name" class="settings-help"></p>
+        <div class="field-row audio-file-buttons">
+          <button id="audio-choose" type="button">音源ファイルを選ぶ</button>
+          <button id="audio-clear" type="button">外す</button>
+        </div>
+        <p class="settings-help">右上の音楽のボタンで再生と停止を切り替え、ボタンにカーソルを合わせると出る縦のバーで音量を変えられます。起動しただけでは鳴らしません。</p>
+        <p id="audio-status" class="settings-help" role="status"></p>
+      </section>
+
+      <section id="panel-credit" class="settings-credit" role="tabpanel" aria-labelledby="tab-credit" hidden>
+        <h3 class="settings-subhead">表示中のデータ</h3>
+        <p>
+        雲: <span id="credit-clouds">天気モードにすると取得します</span><br />
+        風: <span id="credit-wind">風速モードにすると取得します</span>
+        </p>
+        <h3 class="settings-subhead">出典</h3>
+        <p>
+        天気: <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Weather data by Open-Meteo.com</a>(CC BY 4.0)。過去の時刻の値は時間別のデータで、観測値そのものとは限りません<br />
+        地名検索: 国土地理院、Open-Meteo<br />
+        雲: NOAA GMGSI(衛星の全球合成画像)と NOAA GFS をもとに加工したもので、元データそのものではありません。近づいたときの立体の雲は、高さと細かい形を見た目のために作っています<br />
+        星と星座の線: Hipparcos カタログ、d3-celestial<br />
+        川、山脈などの範囲、湖、国: Natural Earth(湖の日本語名は Natural Earth に含まれる Wikidata の名前。川の日本語名はアプリで付けたもの)。国旗: flag-icons(MIT)<br />
+        川と湖の情報: 長さや面積などの数値は Wikidata(CC0)、説明は日本語版 Wikipedia の記事の冒頭を短くしたもの(CC BY-SA 4.0)<br />
+        地表: NASA Blue Marble Next Generation(地球ビュー、陰影なしの設定)、Blue Marble Shaded Relief and Bathymetry(陰影ありの設定)。NASA GIBS の固定の合成画像<br />
+        標高(地形の陰): AWS Terrain Tiles(Mapzen。SRTM、GMTED2010、ETOPO1 などから作られたもの)<br />
+        地域ビューの街明かり: NASA Black Marble(2016 年。GIBS)<br />
+        人口の分布: GHS-POP R2023A(European Commission, Joint Research Centre。2025 年の推計値)を約 5km 四方の人口密度にまとめたもので、元データそのものではありません。Schiavina, M., Freire, S., Carioli, A., MacManus, K. (2023): GHS-POP R2023A - GHS population grid multitemporal (1975-2030). European Commission, Joint Research Centre (JRC). doi:10.2905/2FF68A52-5B5B-4A22-8F40-C41DA8332CFE<br />
+        We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS),
+        part of NASA's Earth Science Data and Information System (ESDIS).
+        </p>
+        <h3 class="settings-subhead">使っている技術</h3>
+        <p>
+        アプリ: Electron、TypeScript(Vite と esbuild でビルド)<br />
+        3D の描画: Three.js(WebGL2)。地球の地表と大気、立体の雲、星空、露出の調整、被写界深度は自作のシェーダー(GLSL)で描き、光のにじみは Three.js の UnrealBloomPass を使っています<br />
+        風: NOAA GFS の GRIB2 を、変数と高さを絞って取得し、自作のデコーダで展開しています。粒子の動きは GPU で計算します<br />
+        天気とニュース文: Python(FastAPI、uvicorn、httpx)。雲の衛星画像の加工に NumPy と h5py<br />
+        実行環境: <span id="credit-runtime">—</span>
+        </p>
+      </section>
+      </div>
+      <p id="graphics-status" class="settings-help" role="status"></p>
+    </dialog>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

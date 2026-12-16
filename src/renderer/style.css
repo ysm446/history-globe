@@ -1,0 +1,2762 @@
+:root {
+  color-scheme: dark;
+  --bg: #0e0e0e;
+  /* すりガラスのパネル。透明にするだけでは明るい陸の上で文字が読めないので、後ろの明るさも落とす。
+     その上に明るい色を薄く重ね、宇宙の上でも背景より少し明るく見せる */
+  --panel: rgba(190, 190, 190, 0.04);
+  --panel-strong: rgba(32, 32, 32, 0.75);
+  --glass: blur(8px) brightness(0.35) saturate(1.4);
+  --panel-glow: inset 0 0 16px rgba(208, 208, 208, 0.04); /* 内側の縁をぼかして明るくし、柔らかく見せる */
+  --panel-solid: #181818;
+  --field: #121212;
+  --line: rgba(178, 178, 178, 0.18);
+  --text: #f2f2f2;
+  --text-2: #bebebe;
+  --text-3: #afafaf;
+  --accent: #e6e6e6; /* UI はグレーだけでまとめ、選んでいるものは明るさで見分ける */
+  --warn: #f2c56b;
+  --icon-sun: #ffc857;
+  --icon-moon: #dfe6f5;
+  --icon-cloud: #aebbd0;
+  --icon-rain: #6db4ff;
+  --icon-snow: #e8f2ff;
+  --icon-bolt: #ffd84d;
+  --icon-fog: #8795a9;
+  /* 設定で選んだフォント (ui-font.ts)。入っていなければ游ゴシック UI になる */
+  --ui-font: 'Noto Sans JP';
+  font-family: var(--ui-font), 'Yu Gothic UI', system-ui, -apple-system, 'Hiragino Sans', sans-serif;
+  font-size: 14px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* スクロールバー。標準の scrollbar-color / scrollbar-width を使うと、Windows では OS の部品で描かれて
+   上下の矢印ボタンが残るので、ここで全部を描く (標準のプロパティを書くとこちらが効かなくなるので使わない) */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(178, 178, 178, 0.28) padding-box;
+  border: 2px solid transparent;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(178, 178, 178, 0.45);
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+}
+
+#app canvas {
+  display: block;
+}
+
+.globe-canvas {
+  cursor: grab;
+}
+
+.globe-canvas:active {
+  cursor: grabbing;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  min-height: 30px;
+  padding: 3px 12px;
+  background: rgba(178, 178, 178, 0.1);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: rgba(178, 178, 178, 0.2);
+}
+
+button:active:not(:disabled) {
+  background: rgba(178, 178, 178, 0.28);
+}
+
+button:disabled {
+  color: var(--text-3);
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+a {
+  color: var(--text-2);
+}
+
+a:hover {
+  color: var(--text);
+}
+
+#clock,
+#mode-switch,
+#view-switch,
+#camera-style,
+#display-toggle,
+#time-panel,
+#detail-panel,
+#view-hint,
+#view-status,
+#bookmark-status,
+#demo-hint,
+#fps-counter,
+#top-right button,
+#weather-status,
+#camera-panel,
+#tour-panel,
+.forecast-panel,
+#layer-info,
+#population-legend,
+#screenshot-toast,
+#music-popup,
+#tour-caption,
+#settings::before,
+#key-help::before {
+  backdrop-filter: var(--glass);
+}
+
+#clock,
+#time-panel,
+#detail-panel,
+#mode-switch,
+#view-switch,
+#camera-style,
+#display-toggle,
+#top-right button,
+#demo-hint,
+#weather-status,
+#camera-panel,
+#tour-panel,
+.forecast-panel,
+#layer-info,
+#music-popup,
+#settings::before,
+#key-help::before {
+  box-shadow: var(--panel-glow);
+}
+
+/* ------------------------------------------------ 地点マーカー */
+
+#marker {
+  position: fixed;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.marker-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(14, 14, 14, 0.7);
+}
+
+.marker-dot::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  animation: marker-pulse 2.4s ease-out infinite;
+}
+
+@keyframes marker-pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(3.6);
+    opacity: 0;
+  }
+}
+
+.marker-label {
+  position: absolute;
+  left: 13px;
+  top: -11px;
+  padding: 1px 7px;
+  background: rgba(14, 14, 14, 0.78);
+  border-radius: 4px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* ラベルで選んだ都市では、その都市のラベルの代わりにマーカーの地名を押せるようにする (押すと既定の視点に戻る) */
+.marker-label.selectable {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.marker-label.selectable:hover {
+  background: rgba(40, 40, 40, 0.9);
+}
+
+/* ------------------------------------------------ 時計 */
+
+.city-label {
+  position: fixed;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: baseline; /* 点は文字のベースラインを基準に置く (.city-dot) */
+  gap: 5px;
+  padding: 2px 6px 2px 5px;
+  color: #fff;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  /* 砂漠や大気の縁の明るい部分でも読めるよう、文字の周りを暗くする */
+  text-shadow: 0 0 1px #000, 0 0 2px #000, 0 0 4px rgba(0, 0, 0, 0.9), 0 1px 3px rgba(0, 0, 0, 0.9);
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: opacity 150ms, visibility 150ms;
+}
+
+/* 点の縦位置。行の高さの中央に置くと、フォントの上下の余白の違いで文字より上に見える。
+   かなと漢字の見た目の中心はベースラインから約 0.36em 上なので、そこへ点の中心 (高さの半分 3px) を合わせる。
+   位置は city-labels.ts で測って地点に合わせるので、ここを変えても地点からずれない */
+.city-dot {
+  position: relative;
+  bottom: calc(0.36em - 3px);
+  flex: none;
+  width: 6px;
+  height: 6px;
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 0 3px rgba(0, 0, 0, 0.9);
+  transition: transform 120ms;
+}
+
+/* 地図の上に面を出さず、押せることは点の大きさで示す。共通のボタンの背景を打ち消す */
+button.city-label:hover,
+button.city-label:active {
+  background: none;
+}
+
+.city-label:hover .city-dot {
+  transform: scale(1.6);
+}
+
+/* ツアーのハイライト (川、山脈など) の名前。都市のラベルより大きく、ハイライトと同じ色にする */
+.highlight-label {
+  position: fixed;
+  top: 0;
+  left: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  text-shadow: 0 0 3px #000, 0 0 8px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+  user-select: none;
+  will-change: transform, opacity;
+  transition: opacity 200ms;
+}
+
+/* 川と範囲の名前の色は highlights.ts が線と同じ色から決める */
+
+/* 設定の「国名を表示」の国名。地図の国名らしく字間を空け、都市のラベルより控えめにする */
+.country-label {
+  position: fixed;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  text-shadow: 0 0 3px #000, 0 0 6px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+  user-select: none;
+  transition: opacity 200ms, visibility 200ms;
+}
+
+.country-label img {
+  height: 10px;
+  width: auto;
+  border-radius: 1px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+
+.country-label.hover {
+  color: #fff;
+}
+
+.country-label.off {
+  visibility: hidden;
+  opacity: 0;
+}
+
+/* 画面に出る見込みのない名前 (遠すぎる、地球の裏側) はレイアウトからも外す (screen-labels.ts の applyLayout)。
+   2,000 近い名前を置いたままにすると、毎フレームの描画の準備が重かった */
+.city-label.far,
+.country-label.far,
+.terrain-label.far {
+  display: none;
+}
+
+/* 地形の名前。都市名や国名と見分けられるよう、地図帳のように字間を広げ、地形の種類で色を分ける。重要な地形ほど大きい */
+.terrain-label {
+  position: fixed;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  line-height: 15px;
+  letter-spacing: 0.3em;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+  text-shadow: 0 0 3px #000, 0 0 6px rgba(0, 0, 0, 0.8);
+  transition: opacity 200ms, visibility 200ms;
+}
+
+.terrain-label.rank-1 {
+  font-size: 14px;
+  line-height: 18px;
+  letter-spacing: 0.45em;
+}
+
+.terrain-label.rank-2 {
+  font-size: 13px;
+  line-height: 17px;
+  letter-spacing: 0.4em;
+}
+
+.terrain-label.rank-3 {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.terrain-label.desert { color: rgba(240, 205, 140, 0.9); }
+.terrain-label.mountain { color: rgba(225, 175, 135, 0.9); }
+.terrain-label.plateau { color: rgba(220, 195, 160, 0.9); }
+.terrain-label.lowland { color: rgba(175, 215, 150, 0.9); }
+.terrain-label.cold { color: rgba(185, 215, 230, 0.9); }
+
+/* 川と湖は水色。川は地図帳のように斜めの文字にする */
+.terrain-label.river {
+  color: rgba(135, 195, 255, 0.92);
+  font-style: italic;
+  letter-spacing: 0.15em;
+}
+
+.terrain-label.lake {
+  color: rgba(150, 205, 255, 0.92);
+  letter-spacing: 0.15em;
+}
+
+/* マウスを乗せた川の名前。線と一緒に明るくする */
+/* 範囲と山の頂は色を変えず、明るくする */
+.terrain-label.hover {
+  filter: brightness(1.45);
+}
+
+.terrain-label.river.hover,
+.terrain-label.lake.hover {
+  color: #d6ecff;
+}
+
+/* 山の頂。印の中心を頂の位置に合わせる (terrain-labels.ts の PEAK_MARK_HALF) */
+.terrain-label.peak {
+  color: rgba(255, 255, 255, 0.85);
+  letter-spacing: 0.05em;
+}
+
+.terrain-label .peak-mark {
+  width: 10px;
+  color: rgba(225, 175, 135, 0.95);
+  font-size: 9px;
+  text-align: center;
+  letter-spacing: 0;
+}
+
+.terrain-label .peak-elevation {
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 10px;
+}
+
+.terrain-label.off {
+  visibility: hidden;
+  opacity: 0;
+}
+
+/* 点のハイライト (山頂、滝など) の名前と標高。印の右に置き、重なるときは highlights.ts がずらす */
+.highlight-label.point {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #fff;
+}
+
+/* 点のハイライトの光る印。いつも点の位置に置く (大きさは highlights.ts の DOT_SIZE と合わせる) */
+.highlight-dot {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+  transition: opacity 200ms;
+  border-radius: 50%;
+  background: var(--dot-color, #e9eef6); /* highlights.ts がハイライトの色を --dot-color に入れる */
+  /* 雪や砂漠の明るい地面でも見えるよう、文字の影と同じくやわらかい黒い影を付ける (縁取りの線は付けない) */
+  box-shadow:
+    0 0 3px 1px rgba(0, 0, 0, 0.75),
+    0 1px 6px 1px rgba(0, 0, 0, 0.55);
+}
+
+.highlight-dot::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border: 1.5px solid color-mix(in srgb, var(--dot-color, #e9eef6) 75%, transparent);
+  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.7));
+  border-radius: 50%;
+  animation: highlight-pulse 1.8s ease-out infinite;
+}
+
+@keyframes highlight-pulse {
+  from {
+    transform: scale(0.5);
+    opacity: 1;
+  }
+  to {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+.highlight-label.point .elevation {
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* 通る国、重なる国。ハイライトの名前より小さくし、国旗を添える */
+.highlight-label.country {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  transition: opacity 400ms;
+}
+
+.highlight-label.country img {
+  height: 13px;
+  width: auto;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+
+/* 惑星の名前。星の点を邪魔しないよう、小さく控えめにする */
+.planet-label {
+  position: fixed;
+  top: 0;
+  left: 0;
+  color: var(--text-2);
+  font-size: 11px;
+  line-height: 14px;
+  white-space: nowrap;
+  text-shadow: 0 0 2px #000, 0 0 4px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+  transition: opacity 150ms, visibility 150ms;
+}
+
+/* 地球の上の文字は、ドラッグで地球を回したときに文字の選択の色が付かないよう、選べないようにする */
+.city-label,
+.planet-label,
+#marker {
+  user-select: none;
+}
+
+.planet-label.off,
+.city-label.off {
+  visibility: hidden;
+  opacity: 0;
+}
+
+#top-left {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+:root {
+  --controls-space: 44px; /* 右下の操作部の高さと、上のパネルとの間隔。上のパネルと通知はこの分だけ避ける */
+}
+
+#bottom-right {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none; /* 隙間は、後ろの地球と都市のラベルへ通す */
+}
+
+#bottom-right > *,
+#bottom-right-lead > * {
+  pointer-events: auto;
+}
+
+/* 地域ビューのカメラのモードは表示モードと同じ行に置き、出し入れしても他の操作部の位置を変えない (縦に積む幅でも行を増やさない) */
+#bottom-right-lead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none !important;
+}
+
+#mode-switch,
+#view-switch,
+#camera-style {
+  display: flex;
+  padding: 3px;
+  gap: 2px;
+  background: var(--panel);
+  border-radius: 8px;
+}
+
+#mode-switch button,
+#view-switch button,
+#camera-style button {
+  min-width: 64px;
+  background: transparent;
+  border-color: transparent;
+}
+
+#mode-switch button:hover,
+#view-switch button:hover:not(:disabled),
+#camera-style button:hover {
+  background: rgba(178, 178, 178, 0.14);
+}
+
+#mode-switch button[aria-pressed='true'],
+#view-switch button[aria-pressed='true'],
+#camera-style button[aria-pressed='true'] {
+  color: var(--text);
+  font-weight: 600;
+  background: rgba(178, 178, 178, 0.26);
+  border-color: var(--line);
+}
+
+#mode-switch button[aria-pressed='false'],
+#view-switch button[aria-pressed='false']:not(:disabled),
+#camera-style button[aria-pressed='false'] {
+  color: var(--text-2);
+}
+
+/* display: flex が hidden 属性より強いので、隠すときは明示する */
+#camera-style[hidden] {
+  display: none;
+}
+
+/* 縮尺のバー。距離と両端に目盛りのある線を縦に並べる。
+   方位テープ (#heading-tape) と同じく、パネルに入れず景色に直に置き、縁の影で読めるようにする */
+#scale-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  box-sizing: border-box;
+  min-width: 72px;
+  height: 36px;
+  padding: 0 4px;
+  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.9)) drop-shadow(0 0 4px rgba(0, 0, 0, 0.5));
+  cursor: default; /* 押せるものではない。title で「画面の中心での縮尺」と出すため、マウスは受ける */
+}
+
+#scale-bar[hidden] {
+  display: none;
+}
+
+#scale-bar-label {
+  font-size: 12px;
+  line-height: 1;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+#scale-bar-line {
+  box-sizing: border-box;
+  height: 6px;
+  border: 1.5px solid var(--accent);
+  border-top: none;
+}
+
+#display-toggle {
+  background: var(--panel);
+  border-color: transparent;
+}
+
+#display-toggle:hover:not([aria-expanded='true']) {
+  background: var(--panel-strong);
+}
+
+#display-toggle[aria-expanded='true'] {
+  background: rgba(178, 178, 178, 0.26);
+  border-color: var(--line);
+}
+
+/* 「表示」ボタンから開くメニュー。位置は display-menu.ts がボタンに合わせて決める */
+#display-menu {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 180px;
+  padding: 4px;
+  background: var(--panel);
+  border-radius: 8px;
+  box-shadow: var(--panel-glow);
+  backdrop-filter: var(--glass);
+}
+
+#display-menu[hidden] {
+  display: none;
+}
+
+/* オンとオフを左の印で示す */
+.display-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 10px;
+  text-align: left;
+  color: var(--text-2);
+  background: transparent;
+  border-color: transparent;
+}
+
+.display-item::before {
+  content: '';
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--text-3);
+  border-radius: 4px;
+}
+
+.display-item[aria-pressed='true'] {
+  color: var(--text);
+}
+
+.display-item[aria-pressed='true']::before {
+  background: var(--accent)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23181818' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 12px no-repeat;
+  border-color: var(--accent);
+}
+
+.display-item:hover:not(:disabled) {
+  background: rgba(178, 178, 178, 0.14);
+}
+
+/* 今の視点やモードでは効かない項目。切り替えはできる (設定は残る) */
+.display-item.inactive {
+  opacity: 0.45;
+}
+
+/* スライダーの幅は時刻と日付の幅で決まる */
+#time-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 6px 16px 8px;
+  background: var(--panel);
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+#time-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+/* 一番細い太さがあるのは Windows 11 の Variable のみ。ほかでは Segoe UI Light になる */
+#clock-time {
+  display: block;
+  font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  font-size: 40px;
+  font-weight: 200;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+/* 日付の桁数で幅が変わると、さかのぼっている途中でスライダーの幅が変わる。
+   一番長い日付の幅を取り、短い日付は右へ寄せて、スライダーの右端と揃える */
+#clock-date {
+  min-width: 5.8em;
+  color: var(--text-2);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+  /* 押すと日付のメニューが開く。押せる範囲を少し広げ、文字の位置は変えない */
+  margin: -2px -6px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+#clock-date:hover,
+#clock-date[aria-expanded='true'] {
+  color: var(--text);
+  background: rgba(178, 178, 178, 0.14);
+}
+
+/* デモと太陽系では今の様子を見せるので、日付は選べない */
+body.demo #clock-date,
+body.solar #clock-date {
+  pointer-events: none;
+}
+
+/* 日付を押すと開くメニュー。位置は time-control.ts が日付に合わせて決める */
+#date-menu {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  background: var(--panel);
+  border-radius: 8px;
+  box-shadow: var(--panel-glow);
+  backdrop-filter: var(--glass);
+}
+
+#date-menu[hidden] {
+  display: none;
+}
+
+.date-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  padding: 4px 10px;
+  text-align: left;
+  color: var(--text-2);
+  background: transparent;
+  border-color: transparent;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.date-item:hover {
+  background: rgba(178, 178, 178, 0.14);
+}
+
+.date-item[aria-checked='true'] {
+  color: var(--text);
+  background: rgba(178, 178, 178, 0.2);
+}
+
+.date-note {
+  color: var(--text-3);
+  font-size: 0.85em;
+}
+
+#time-control {
+  pointer-events: auto;
+}
+
+/* スライダーの下の日の出と日の入り。--at は範囲の中の位置 (0 が左端) で、つまみの中心が動く範囲に合わせる */
+#sun-marks {
+  position: relative;
+  height: 6px;
+  margin-top: -6px;
+}
+
+#sun-marks svg {
+  position: absolute;
+  top: 0;
+  left: calc(5.5px + (100% - 11px) * var(--at));
+  width: 7px;
+  height: 6px;
+  fill: var(--text);
+  transform: translateX(-50%);
+  pointer-events: auto; /* カーソルを合わせると時刻が出る */
+}
+
+/* デモは今の様子を見せる */
+body.demo #time-control,
+body.solar #time-control,
+body.demo #sun-marks,
+body.solar #sun-marks {
+  display: none;
+}
+
+/* 太陽系ではカメラの高さや向きは意味がないので、パネルごと隠す (隠れている間は計算しない)。
+   ツアーも地球の上で見せるものなので、太陽系では出さない */
+body.solar #camera-panel,
+body.solar #tour-panel {
+  display: none;
+}
+
+/* 一時的な案内は上の中央に出す。狭い画面では、左上のパネルに重ならないよう折り返す */
+#top-center {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100vw - 644px); /* 左上のパネルの右端 (時刻のパネルの 306px) の分を左右に空ける */
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* 中央に置くと左上のパネルに重なるので、右上のアイコンや操作部との間に収める */
+@media (max-width: 1000px) {
+  #top-center {
+    left: 322px;
+    right: 232px;
+    width: auto;
+    max-width: none;
+    transform: none;
+  }
+}
+
+#view-hint,
+#view-status,
+#bookmark-status,
+#demo-hint {
+  padding: 4px 12px;
+  color: var(--text-2);
+  font-size: 13px;
+  text-align: center;
+  background: var(--panel);
+  border-radius: 8px;
+}
+
+#view-status.warn,
+#bookmark-status.warn {
+  color: var(--warn);
+}
+
+/* 地域ビューの方位テープ (heading-tape.ts)。動いている間だけ出し、止まると薄く消える。
+   上から印 (太陽)、方角の文字、目盛り、中央の ▲。
+   レースゲームの HUD のように、パネルにも背景にも入れず景色に直に置く */
+#heading-tape {
+  position: relative;
+  width: min(420px, 100%);
+  height: 44px;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.4s;
+  /* 明るい雲の上でも読めるよう、目盛りと文字の縁を暗くする */
+  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.9)) drop-shadow(0 0 4px rgba(0, 0, 0, 0.5));
+}
+
+#heading-tape.visible {
+  opacity: 1;
+}
+
+/* --deg は 1° の幅。--at は目盛りの並びの左端からの角度 */
+.tape-window {
+  position: absolute;
+  inset: 0;
+  mask-image: linear-gradient(to right, transparent, #000 15%, #000 85%, transparent);
+}
+
+.tape-strip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 36px;
+}
+
+.tape-tick {
+  position: absolute;
+  bottom: 0;
+  left: calc(var(--deg) * var(--at));
+  width: 1px;
+  height: 4px;
+  background: var(--text-3);
+}
+
+.tape-tick.major {
+  height: 8px;
+  background: var(--text);
+}
+
+.tape-tick.major::after {
+  content: attr(data-label);
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  color: var(--text);
+  font-size: 11px;
+  transform: translateX(-50%);
+}
+/* 中央の ▲ */
+#heading-tape::after {
+  content: '';
+  position: absolute;
+  top: 37px;
+  left: 50%;
+  border: 4px solid transparent;
+  border-top: none;
+  border-bottom: 5px solid var(--accent);
+  transform: translateX(-50%);
+}
+
+.tape-markers {
+  position: absolute;
+  inset: 0;
+}
+
+.tape-marker {
+  position: absolute;
+  top: 3px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--text);
+  font-size: 11px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.tape-marker.edge-left {
+  left: 6px;
+  transform: none;
+}
+
+.tape-marker.edge-right {
+  right: 6px;
+  transform: none;
+}
+
+.tape-marker svg {
+  width: 12px;
+  height: 12px;
+}
+
+.tape-marker.sun {
+  color: var(--icon-sun);
+}
+
+.tape-marker.dim {
+  opacity: 0.45;
+}
+
+.tape-arrow {
+  color: var(--text-2);
+  font-size: 9px;
+}
+
+#fps-counter {
+  padding: 2px 8px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: pre; /* 2 行目に VRAM */
+  background: var(--panel);
+  border-radius: 4px;
+}
+
+/* 地点と今の天気。押すとホームへ戻る (都市を選んでいるときは地点の天気に戻り、カメラも地点へ戻る) */
+#clock {
+  display: flex;
+  padding: 10px 16px 8px;
+  background: var(--panel);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+#clock:hover {
+  background: var(--panel-strong);
+}
+
+#clock:active {
+  background: rgba(64, 64, 64, 0.75);
+}
+
+/* 地点が未設定のときは、中身のない枠を出さない */
+#clock:has(#clock-place[hidden]):has(#clock-weather[hidden]) {
+  display: none;
+}
+
+#clock-place {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 20px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+#clock-place[hidden],
+#clock-weather[hidden],
+#clock-details[hidden] {
+  display: none;
+}
+
+#clock-place svg {
+  flex: none;
+}
+
+#clock-weather {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 2px;
+}
+
+/* 詳細のパネルは時刻のパネルと同じ幅にする。閉じたら見出しの幅まで縮める */
+#time-column {
+  display: grid;
+  gap: 8px;
+}
+
+#detail-panel {
+  padding: 6px 16px 10px;
+  background: var(--panel);
+  border-radius: 8px;
+}
+
+#detail-panel:has(#clock-details[hidden]) {
+  display: none;
+}
+
+#detail-panel:has(> .panel-fold:not([open])) {
+  justify-self: start;
+  padding-bottom: 6px;
+}
+
+#clock-details {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.detail-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0;
+}
+
+.detail-row + .detail-row {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.detail-row > div {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: start;
+  align-items: center;
+  column-gap: 6px;
+}
+
+.detail-row svg,
+.detail-row span {
+  grid-row: span 2;
+  display: block;
+}
+
+.detail-row dd {
+  grid-row: 1;
+  grid-column: 2;
+  margin: 0;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.detail-row dt {
+  grid-row: 2;
+  grid-column: 2;
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.sun-icon {
+  fill: none;
+  stroke: var(--icon-sun);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.detail-icon {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#clock-icon {
+  flex: none;
+  height: 84px;
+}
+
+#clock-temperature {
+  font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  font-size: 80px;
+  font-weight: 100;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------ ニュースパネル */
+
+#top-right {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  gap: 6px;
+}
+
+#top-right button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  min-height: 0;
+  padding: 0;
+  background: var(--panel);
+  border-color: transparent;
+}
+
+#top-right button:hover:not(:disabled) {
+  background: var(--panel-strong);
+}
+
+/* ドラッグするとデモが終わるので、操作の案内は出さない */
+body.demo #view-hint {
+  display: none;
+}
+
+#start-demo[aria-pressed='true'],
+#music-toggle.playing {
+  background: rgba(178, 178, 178, 0.26);
+}
+
+/* 音楽のボタンの下に出る縦の音量バー。位置は music-player.ts がボタンに合わせて決める。
+   通知と同じように、パネルより後ろに置いて上に重ねる */
+#music-popup {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 36px;
+  padding: 10px 0;
+  background: var(--panel);
+  border-radius: 8px;
+}
+
+#music-popup[hidden] {
+  display: none;
+}
+
+/* 知らせがあるときだけ横に広げる */
+#music-popup:has(#music-status:not(:empty)) {
+  width: 220px;
+}
+
+/* 下が 0、上が 100 */
+#music-volume {
+  width: 16px;
+  height: 110px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+  writing-mode: vertical-lr;
+  direction: rtl;
+}
+
+#music-volume::-webkit-slider-runnable-track {
+  width: 3px;
+  background: linear-gradient(
+    to top,
+    var(--accent) var(--fill, 0%),
+    rgba(178, 178, 178, 0.28) var(--fill, 0%)
+  );
+  border-radius: 2px;
+}
+
+#music-volume::-webkit-slider-thumb {
+  width: 11px;
+  height: 11px;
+  margin-left: -4px;
+  background: var(--accent);
+  border-radius: 50%;
+  appearance: none;
+}
+
+#music-status {
+  margin: 8px 10px 0;
+  font-size: 12px;
+}
+
+#music-status:empty {
+  display: none;
+}
+
+/* SVG には hidden が効かない */
+#music-playing-icon,
+#music-toggle.playing #music-stopped-icon {
+  display: none;
+}
+
+#music-toggle.playing #music-playing-icon {
+  display: block;
+}
+
+.audio-file-buttons {
+  margin-top: 10px;
+}
+
+body.demo-idle *,
+body.recording-hide-cursor * {
+  cursor: none !important;
+}
+
+/* 凡例の上、下の中央に出す */
+#demo-caption {
+  position: fixed;
+  left: 50%;
+  bottom: 92px;
+  font-size: 32px;
+  font-weight: 200;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+  text-shadow: 0 1px 8px rgba(6, 6, 6, 0.9);
+}
+
+
+/* 地球を画面の中央に置き、左右の空きにパネルを置く */
+#panels {
+  display: contents;
+}
+
+/* 右上の列。天気の読み込み中やエラーの知らせと、カメラのパネルを積む */
+#right-stack {
+  position: fixed;
+  top: 60px;
+  right: 16px;
+  width: 360px;
+  max-height: calc(100vh - 76px - var(--controls-space));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none; /* パネルのない隙間は、後ろの地球と都市のラベルへ通す */
+}
+
+#right-stack > * {
+  pointer-events: auto;
+}
+
+/* 知らせがあるときだけ出す */
+#weather-status {
+  flex: none;
+  align-self: flex-end;
+  max-width: 360px;
+  padding: 10px 16px;
+  color: var(--text-2);
+  line-height: 1.6;
+  background: var(--panel);
+  border-radius: 8px;
+}
+
+#weather-status:empty {
+  display: none;
+}
+
+#weather-status.error {
+  color: var(--warn);
+}
+
+#forecasts {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  width: clamp(360px, 24vw, 460px); /* 地球に重ならない範囲で、広い画面では列に余裕を持たせる */
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none; /* パネルのない隙間は、後ろの地球と都市のラベルへ通す */
+}
+
+#forecasts[hidden] {
+  display: none;
+}
+
+.panel-fold > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 22px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.panel-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.panel-fold > summary:hover {
+  color: var(--text);
+}
+
+/* 開閉の向きを示す印 */
+.panel-fold > summary::after {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-right: 3px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.panel-fold[open] > summary {
+  margin-bottom: 8px;
+}
+
+.panel-fold[open] > summary::after {
+  transform: translateY(2px) rotate(-135deg);
+}
+
+.forecast-panel {
+  padding: 10px 16px;
+  background: var(--panel);
+  border-radius: 8px;
+  pointer-events: auto;
+}
+
+/* 数字の桁で幅が揺れないよう、開いているときは幅を決めておく */
+#camera-panel {
+  flex: none;
+  order: 1; /* 右の列や下にまとめるときも、予報より後ろに置く */
+  align-self: flex-end;
+  width: 250px;
+  padding: 10px 16px;
+  background: var(--panel);
+  border-radius: 8px;
+}
+
+#camera-panel:has(> .panel-fold:not([open])) {
+  width: max-content;
+  padding-block: 6px;
+}
+
+#camera-readout {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  font-size: 13px;
+}
+
+#camera-readout > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+#camera-readout dt {
+  color: var(--text-2);
+}
+
+#camera-readout dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.camera-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+#camera-exposure-row {
+  margin-top: 8px;
+}
+
+.camera-check input {
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+#camera-f-number-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+#camera-f-number-row label {
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+#camera-f-number-row .range-row {
+  flex: 1;
+}
+
+/* 被写界深度がオフで効かないときは、ラベルごと薄くする */
+#camera-f-number-row:has(input:disabled) {
+  opacity: 0.4;
+}
+
+#camera-f-number-row .range-row:has(input:disabled) {
+  opacity: 1;
+}
+
+/* 保存したツアーの一覧。カメラのパネルの下に置く */
+#tour-panel {
+  flex: none;
+  order: 1;
+  align-self: flex-end;
+  width: 280px;
+  max-height: 40vh;
+  overflow-x: hidden; /* 縦のスクロールバーが出て幅が狭くなっても、横には動かさない (名前は ... で切る) */
+  overflow-y: auto;
+  padding: 10px 16px;
+  background: var(--panel);
+  border-radius: 8px;
+}
+
+#tour-panel:has(> .panel-fold:not([open])) {
+  width: max-content;
+  padding-block: 6px;
+}
+
+#tour-save {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+#tour-save[hidden] {
+  display: none;
+}
+
+#tour-save input {
+  min-width: 0;
+  min-height: 30px;
+  font-size: 13px;
+}
+
+#tour-save button {
+  flex: none;
+  font-size: 13px;
+}
+
+#tour-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tour-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* 名前ごと押して再生できるよう、名前と場面の数もボタンの中に置く */
+.tour-play {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px;
+  text-align: left;
+  font-size: 13px;
+  background: transparent;
+  border-color: transparent;
+}
+
+.tour-play svg {
+  flex: none;
+  color: var(--text-2);
+}
+
+.tour-item[aria-current] .tour-play {
+  background: rgba(178, 178, 178, 0.14);
+}
+
+.tour-item[aria-current] .tour-play svg {
+  color: var(--text);
+}
+
+.tour-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tour-count {
+  flex: none;
+  color: var(--text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tour-delete {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  padding: 0;
+  color: var(--text-3);
+  background: transparent;
+  border-color: transparent;
+}
+
+.tour-delete:hover:not(:disabled) {
+  color: var(--text);
+}
+
+/* 1 回押したら、もう 1 回押すと消えることを色で知らせる */
+.tour-delete.confirm,
+.tour-delete.confirm:hover:not(:disabled) {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+.tour-note {
+  margin: 4px 0 0;
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+#tour-empty[hidden],
+#tour-status:empty {
+  display: none;
+}
+
+#tour-status.warn {
+  color: var(--warn);
+}
+
+/* デモの間は、他の案内と同じく出さない */
+body.demo #camera-panel,
+body.demo #tour-panel {
+  display: none;
+}
+
+/* 設定で隠したパネル (main.ts の PANEL_VISIBILITY) */
+body.hide-hourly-panel .forecast-panel:has(> #fold-hourly),
+body.hide-weekly-panel .forecast-panel:has(> #fold-weekly),
+body.hide-details-panel #detail-panel,
+body.hide-camera-panel #camera-panel,
+body.hide-tour-panel #tour-panel {
+  display: none;
+}
+
+.forecast-panel:has(> .panel-fold:not([open])) {
+  align-self: flex-start;
+}
+
+.panel-fold:not([open]) > summary {
+  gap: 16px;
+}
+
+.weather-icon {
+  display: inline-block;
+  vertical-align: middle;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icon-sun {
+  fill: var(--icon-sun);
+  stroke: var(--icon-sun);
+  stroke-width: 1.8;
+}
+
+.icon-moon {
+  fill: var(--icon-moon);
+}
+
+/* 太陽や月と重なっても輪郭が分かるよう、背景色の縁を付ける */
+.icon-cloud {
+  fill: var(--icon-cloud);
+  stroke: var(--panel-solid);
+  stroke-width: 1.2;
+}
+
+.icon-rain {
+  stroke: var(--icon-rain);
+  stroke-width: 2;
+}
+
+.icon-snow {
+  stroke: var(--icon-snow);
+  stroke-width: 1.5;
+}
+
+.icon-bolt {
+  fill: var(--icon-bolt);
+  stroke: var(--panel-solid);
+  stroke-width: 1;
+}
+
+.icon-fog {
+  stroke: var(--icon-fog);
+  stroke-width: 2;
+}
+
+.forecast-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.forecast-table th {
+  width: 34px;
+  padding: 3px 0;
+  color: var(--text-3);
+  font-weight: 400;
+  text-align: left;
+}
+
+.forecast-table td {
+  padding: 3px 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.hourly-table td {
+  padding: 2px 0;
+  text-align: center;
+}
+
+#hourly-temperature td {
+  font-size: 16px;
+}
+
+#hourly-line-cell {
+  height: 40px;
+  padding: 0;
+}
+
+.hourly-line {
+  display: block;
+  overflow: visible;
+}
+
+.hourly-line path {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.hourly-line circle {
+  r: 4px;
+  fill: var(--text);
+  stroke: var(--panel-solid);
+  stroke-width: 2;
+}
+
+.hourly-line rect {
+  fill: transparent;
+}
+
+.hourly-line rect:hover + circle {
+  r: 5px;
+}
+
+#hourly-rain td {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.rain-drop {
+  margin-right: 1px;
+  vertical-align: -2px;
+}
+
+/* 列に余裕があれば数字から離す。% は列の幅。最も狭い列 (約 41px) に「100%」が並ぶと 1px しか空けられない */
+#hourly-rain .rain-drop {
+  margin-right: clamp(1px, calc((100% - 41px) / 4 + 1px), 4px);
+}
+
+.forecast-table td.today {
+  font-weight: 600;
+}
+
+#hourly-time td,
+#weekly-day td,
+#weekly-low td {
+  color: var(--text-2);
+}
+
+#weekly-day td.today {
+  color: var(--text);
+}
+
+/* ------------------------------------------------ 地図の凡例 */
+
+/* 下の中央に、高解像度の画像の読み込み状況と、凡例や知らせを縦に並べる */
+#bottom-center {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* ツアーの字幕。右下の操作のボタンと重ならないよう、下の段より上に出す */
+#tour-caption {
+  position: fixed;
+  left: 50%;
+  bottom: 68px;
+  max-width: min(760px, 80vw);
+  padding: 10px 20px;
+  color: var(--text);
+  font-size: 17px;
+  line-height: 1.65;
+  text-align: center;
+  background: var(--panel); /* ほかのパネルと同じガラス風 (backdrop-filter は上でまとめて付ける) */
+  border-radius: 8px;
+  box-shadow: var(--panel-glow);
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, 6px);
+  transition: opacity 400ms, visibility 400ms, transform 400ms;
+  pointer-events: none;
+}
+
+/* ツアーの再生中は、字幕をクリックして次の場面へ進む */
+#tour-caption.interactive.shown {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+#tour-caption.interactive.shown:hover {
+  background: rgba(190, 190, 190, 0.08);
+}
+
+#tour-caption .tour-footer {
+  display: block;
+  margin-top: 6px;
+  color: var(--text-3);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
+#tour-caption .tour-footer[hidden] {
+  display: none;
+}
+
+/* まだ出していない文字。場所は取ったまま見せない */
+#tour-caption .pending {
+  color: transparent;
+}
+
+#tour-caption.shown {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+
+#bottom-center #view-status,
+#bottom-center #bookmark-status {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* 取得中の知らせ。一つずつ、左にくるくる回る印を付けて縦に並べる */
+#loading-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+#loading-status[hidden] {
+  display: none;
+}
+
+.loading-item {
+  padding: 4px 12px;
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: nowrap;
+  background: var(--panel);
+  border-radius: 8px;
+  box-shadow: var(--panel-glow);
+  backdrop-filter: var(--glass);
+}
+
+.loading-item::before,
+#view-status.loading::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  vertical-align: -1px;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: loading-spin 0.9s linear infinite;
+}
+
+@keyframes loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes loading-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+#layer-info {
+  width: 280px;
+  padding: 10px 12px;
+  color: var(--text-2);
+  font-size: 13px;
+  background: var(--panel);
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+.legend-bar {
+  height: 5px;
+  border-radius: 3px;
+}
+
+.legend-scale {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 3px;
+}
+
+#layer-source {
+  margin-top: 3px;
+  font-size: 11px;
+}
+
+#layer-source.warn {
+  color: var(--warn);
+}
+
+#layer-info.source-only {
+  width: auto;
+  max-width: 280px;
+  padding: 6px 12px;
+}
+
+#layer-info.source-only .legend-bar,
+#layer-info.source-only .legend-scale {
+  display: none;
+}
+
+#layer-info.source-only #layer-source {
+  margin-top: 0;
+}
+
+/* 人口の分布の凡例。目盛りは密度の位置に置く */
+#population-legend {
+  width: 240px;
+  padding: 8px 12px;
+  color: var(--text-2);
+  font-size: 12px;
+  background: var(--panel);
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+#population-legend .legend-scale {
+  position: relative;
+  height: 1.3em;
+}
+
+#population-legend .legend-scale span {
+  position: absolute;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+/* 右端の目盛りは帯の端に右を揃え、箱からはみ出さないようにする */
+#population-legend .legend-scale span:last-child {
+  transform: translateX(-100%);
+}
+
+#population-legend .legend-caption {
+  margin-top: 2px;
+  font-size: 11px;
+}
+
+/* ------------------------------------------------ スクリーンショットの通知 */
+
+#screenshot-toast {
+  position: fixed;
+  right: 28px;
+  bottom: calc(28px + var(--controls-space));
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 300px;
+  padding: 10px 14px;
+  background: var(--panel-strong);
+  border-radius: 8px;
+  box-shadow: var(--panel-glow), 0 6px 20px rgba(6, 6, 6, 0.6);
+}
+
+#screenshot-toast[hidden] {
+  display: none;
+}
+
+#screenshot-toast button {
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+
+#screenshot-toast-open {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+
+#screenshot-toast-open:disabled {
+  color: var(--warn);
+}
+
+#screenshot-toast-open span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#screenshot-toast-open span:empty {
+  display: none;
+}
+
+#screenshot-toast-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+#screenshot-toast-file {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+#screenshot-toast-hint {
+  margin-top: 4px;
+  color: var(--text);
+  font-size: 12px;
+}
+
+#screenshot-toast-open:hover:not(:disabled) #screenshot-toast-hint {
+  text-decoration: underline;
+}
+
+#screenshot-toast-close {
+  flex: none;
+  color: var(--text-3);
+  line-height: 1.3;
+}
+
+#screenshot-toast-close:hover {
+  color: var(--text);
+}
+
+/* ------------------------------------------------ 設定 */
+
+/* タブを切り替えても大きさが変わらないよう、高さを固定する。中身があふれたらパネルだけスクロールする */
+#settings {
+  width: 720px;
+  max-width: calc(100vw - 32px);
+  height: 600px;
+  max-height: calc(100vh - 48px);
+  padding: 16px 20px;
+  overflow: hidden;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+}
+
+/* 本体に backdrop-filter を付けると、中へ移した通知の位置の基準が画面から設定画面に変わる */
+#settings::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--panel);
+  border-radius: inherit;
+}
+
+/* 後ろの画面を暗くすると、すりガラス越しの色も沈み、ほかのパネルより暗く見える */
+#settings::backdrop {
+  background: transparent;
+}
+
+.settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+#settings h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+#settings[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  flex: none;
+  gap: 2px;
+  margin-top: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.settings-tabs button {
+  min-height: 34px;
+  padding: 3px 12px;
+  color: var(--text-2);
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
+}
+
+.settings-tabs button[aria-selected='true'] {
+  color: var(--text);
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
+
+.settings-panels {
+  flex: 1;
+  min-height: 0;
+  padding: 14px 2px 2px;
+  overflow-y: auto;
+}
+
+.field-row {
+  display: flex;
+  gap: 6px;
+}
+
+.field-grid {
+  display: grid;
+  grid-template-columns: 9.5em 1fr auto;
+  align-items: center;
+  gap: 6px 12px;
+  margin-bottom: 8px;
+}
+
+.check-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.reset-button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  min-height: 0;
+  padding: 0;
+  color: var(--text-2);
+  background: transparent;
+  border-color: transparent;
+}
+
+.reset-all {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0 0 auto;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+/* 既定のままの項目は押せないことが分かるよう薄くする。位置は動かさない */
+.reset-button:disabled,
+.reset-all:disabled {
+  opacity: 0.3;
+}
+
+.range-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.range-row input {
+  flex: 1;
+  min-width: 0;
+  height: 16px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+}
+
+/* --fill はつまみの左側の割合 */
+.range-row input::-webkit-slider-runnable-track {
+  height: 3px;
+  background: linear-gradient(
+    to right,
+    var(--accent) var(--fill, 0%),
+    rgba(178, 178, 178, 0.28) var(--fill, 0%)
+  );
+  border-radius: 2px;
+}
+
+.range-row input::-webkit-slider-thumb {
+  width: 11px;
+  height: 11px;
+  margin-top: -4px;
+  background: var(--accent);
+  border-radius: 50%;
+  appearance: none;
+}
+
+.range-row output {
+  min-width: 42px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* 別の項目がオフで効かないスライダーは、ラベルごと薄くする */
+.range-row:has(input:disabled),
+.field-grid label:has(+ .range-row input:disabled) {
+  opacity: 0.4;
+}
+
+.range-row input:disabled {
+  cursor: default;
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  cursor: pointer;
+}
+
+input[type='text'],
+input[type='search'],
+select {
+  flex: 1;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+select option {
+  background: var(--panel-solid);
+}
+
+/* ------------------------------------------------ OS 標準の部品の置き換え */
+
+/* 選択の欄。元の select は値の持ち主として残して隠し、隣のボタンと一覧を出す (custom-select.ts) */
+select.native-select {
+  display: none;
+}
+
+.app-select {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 8px;
+  text-align: left;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.app-select:hover:not(:disabled) {
+  background: rgba(178, 178, 178, 0.1);
+}
+
+.app-select:disabled {
+  opacity: 0.4;
+}
+
+.app-select-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-select svg {
+  flex: none;
+  color: var(--text-2);
+  transition: transform 150ms;
+}
+
+.app-select.open svg {
+  transform: rotate(180deg);
+}
+
+.app-select-list {
+  position: fixed;
+  z-index: 2;
+  overflow-y: auto;
+  padding: 4px;
+  font-size: 14px;
+  background: var(--panel-solid);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+
+.app-select-option {
+  padding: 5px 10px 5px 24px;
+  white-space: nowrap;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.app-select-option.active {
+  background: rgba(178, 178, 178, 0.16);
+}
+
+/* 選んでいる候補には左に印を付ける */
+.app-select-option[aria-selected='true'] {
+  background-image: radial-gradient(circle, var(--accent) 2.5px, transparent 3px);
+  background-repeat: no-repeat;
+  background-position: 10px center;
+  background-size: 8px 8px;
+}
+
+/* ツールチップ (tooltip.ts)。設定画面の項目の説明 (.settings-tip) と同じ見た目 */
+.app-tip {
+  position: fixed;
+  z-index: 3;
+  max-width: 320px;
+  padding: 5px 9px;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-line;
+  background: var(--panel-solid);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+  animation: app-tip-in 120ms ease-out;
+}
+
+.app-tip[hidden] {
+  display: none;
+}
+
+@keyframes app-tip-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* 川と湖の名前に乗せたときの詳しい情報 (info-card.ts)。位置は transform で毎フレーム合わせる */
+.info-card {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  width: 300px;
+  padding: 10px 12px;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.55;
+  background: var(--panel-solid);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+  animation: app-tip-in 150ms ease-out;
+}
+
+.info-card[hidden] {
+  display: none;
+}
+
+.info-card-title {
+  margin-bottom: 6px;
+  color: rgb(135, 195, 255); /* 地球の上の川の名前 (.terrain-label.river) と同じ水色 */
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.info-card-title.lake {
+  color: rgb(150, 205, 255); /* 湖の名前 (.terrain-label.lake) と同じ */
+}
+
+.info-card-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 0;
+}
+
+.info-card-facts dt {
+  color: var(--text-3);
+}
+
+.info-card-facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.info-card-summary {
+  margin: 8px 0 0;
+  padding-top: 8px;
+  color: var(--text-2);
+  border-top: 1px solid var(--line);
+}
+
+.info-card-hint {
+  margin-top: 8px;
+  color: var(--text-2);
+}
+
+.info-card-source {
+  margin-top: 6px;
+  color: var(--text-3);
+  font-size: 10px;
+  text-align: right;
+}
+
+/* チェックボックス */
+input[type='checkbox'] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  background: var(--field) center / 12px 12px no-repeat;
+  border: 1px solid rgba(178, 178, 178, 0.45);
+  border-radius: 4px;
+  cursor: pointer;
+  appearance: none;
+  transition: background-color 120ms, border-color 120ms;
+}
+
+input[type='checkbox']:hover:not(:disabled) {
+  border-color: rgba(178, 178, 178, 0.8);
+}
+
+input[type='checkbox']:checked {
+  background-color: var(--accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23121212' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  border-color: var(--accent);
+}
+
+input[type='checkbox']:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* 検索欄の消去ボタン */
+input[type='search']::-webkit-search-cancel-button {
+  width: 14px;
+  height: 14px;
+  background-color: var(--text-2);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E") center / contain no-repeat;
+  cursor: pointer;
+  appearance: none;
+}
+
+input[type='search']::-webkit-search-cancel-button:hover {
+  background-color: var(--text);
+}
+
+.settings-help {
+  margin: 6px 0 0;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.settings-help + .field-grid {
+  margin-top: 8px;
+}
+
+/* 項目の説明のポップアップ。設定画面の中に置き、画面の座標で位置を決める */
+.settings-tip {
+  position: fixed;
+  z-index: 1;
+  max-width: 360px;
+  padding: 8px 10px;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.5;
+  background: var(--panel-solid);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
+label[data-help] {
+  cursor: help;
+}
+
+.check-row[data-help] {
+  cursor: pointer;
+}
+
+/* タブの中の見出し。項目の多いタブを分ける */
+.settings-subhead {
+  margin: 14px 0 6px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.settings-subhead:first-child {
+  margin-top: 0;
+}
+
+.settings-help:empty {
+  display: none;
+}
+
+.settings-help.error {
+  color: var(--warn);
+}
+
+#location-results {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+#location-results button {
+  width: 100%;
+  margin-top: 4px;
+  text-align: left;
+}
+
+#location-results small {
+  margin-left: 8px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.settings-credit {
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.settings-credit p {
+  margin: 0;
+}
+
+/* 一列に並べると下の中央の凡例に重なる幅では、縦に積む */
+@media (max-width: 1240px) {
+  :root {
+    --controls-space: 126px;
+  }
+
+  #bottom-right {
+    flex-direction: column;
+    align-items: flex-end;
+  }
+}
+
+/* 左下に置くと左上のパネルに重なる高さでは、右の列にまとめる。
+   境目は詳細のパネルの開閉で変わるので、メディアクエリでは書けない (main.ts の syncPanelColumn) */
+/* 右の列にまとめるので、閉じたパネルも右端に寄せる */
+body.panels-right .forecast-panel:has(> .panel-fold:not([open])) {
+  align-self: flex-end;
+}
+
+/* 天気の知らせとカメラのパネルも、予報と同じ列に並べる */
+body.panels-right #right-stack {
+  display: contents;
+}
+
+body.panels-right #panels {
+  position: fixed;
+  top: 60px;
+  right: 16px;
+  bottom: calc(16px + var(--controls-space));
+  width: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+}
+
+body.panels-right #forecasts {
+  position: static;
+  flex: none;
+  width: auto;
+  max-height: none;
+  overflow: visible;
+}
+
+/* 狭い画面では下にまとめ、地球を残りの領域の中央に寄せる (main.ts の PANEL_OVERLAP_WIDTH) */
+@media (max-width: 900px) {
+  /* 下はパネルで埋まるので、右上のアイコンの下に置く */
+  :root {
+    --controls-space: 0px;
+  }
+
+  #bottom-right {
+    top: 60px;
+    bottom: auto;
+  }
+
+  #right-stack {
+    display: contents;
+  }
+
+  #weather-status,
+  #camera-panel,
+  #tour-panel {
+    align-self: flex-start;
+  }
+
+  #panels {
+    position: fixed;
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+    max-height: max(30vh, min(58vh, calc(100vh - 311px))); /* 左上のパネル (詳細を閉じると下端は約 287px) に重ねない */
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow-y: auto;
+  }
+
+  #forecasts {
+    position: static;
+    flex: none;
+    width: auto;
+    max-height: none;
+    overflow: visible;
+  }
+
+  /* 詳細を開くと下端は約 387px */
+  body:not(.hide-details-panel):has(#fold-details[open]) #panels {
+    max-height: max(30vh, min(58vh, calc(100vh - 411px)));
+  }
+
+  #layer-info {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marker-dot::after {
+    animation: none;
+  }
+
+  /* 回さず、ゆっくり明滅させる */
+  .loading-item::before,
+  #view-status.loading::before {
+    animation: loading-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+/* ------------------------------------------------ 操作の一覧 (key-help.ts) */
+
+/* 設定画面と同じすりガラスの枠。後ろの画面は暗くしない */
+#key-help {
+  width: 900px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 48px);
+  padding: 16px 20px;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+}
+
+#key-help::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--panel);
+  border-radius: inherit;
+}
+
+#key-help::backdrop {
+  background: transparent;
+}
+
+#key-help[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+#key-help h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+/* 幅に合わせて段を組む。区分の途中では段を分けない */
+#key-help-body {
+  margin-top: 12px;
+  overflow-y: auto;
+  columns: 2 380px;
+  column-gap: 32px;
+}
+
+#key-help-body section {
+  break-inside: avoid;
+  padding-bottom: 12px;
+}
+
+#key-help-body dl {
+  display: grid;
+  grid-template-columns: 11em 1fr; /* 区分が違ってもキーの列を揃える */
+  gap: 5px 14px;
+  margin: 0;
+  font-size: 13px;
+}
+
+#key-help-body dt {
+  color: var(--text-2);
+}
+
+#key-help-body dd {
+  margin: 0;
+}
+
+#key-help-body kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0 5px;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
