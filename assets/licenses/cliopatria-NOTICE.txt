@@ -1,0 +1,16 @@
+assets/history/ の領土データについて
+
+territories.json と territories.bin.gz は、Seshat Global History Databank の Cliopatria (v0.2.2) を
+このアプリで加工して作ったものです。元のデータそのものではありません。
+加工の内容: 頂点を 0.01 度に丸めた。国の名前ごとに行をまとめ直した。日本語の名前を足した。
+変換のスクリプトは scripts/build-territories.py です。
+
+元のデータは Creative Commons Attribution 4.0 International (CC BY 4.0) で公開されています。
+https://creativecommons.org/licenses/by/4.0/
+
+Cliopatria: https://github.com/Seshat-Global-History-Databank/cliopatria
+論文: Cliopatria - A geospatial database of world-wide political entities from 3400BCE to 2024CE (Scientific Data)
+      https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11822181/
+
+日本語の名前は、Wikidata (CC0 1.0) のラベルと、手で決めたもの (scripts/territory-names-ja.json) です。
+領土の範囲には諸説あり、このデータはその 1 つの版です。

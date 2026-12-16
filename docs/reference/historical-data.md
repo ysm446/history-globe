@@ -1,7 +1,7 @@
 # 歴史データの選定
 
 作成日時: 2026-12-16 13:32
-更新日時: 2026-12-16 13:32
+更新日時: 2026-12-16 13:48
 
 領土の表示に使うデータの候補を比べた記録。結論は Cliopatria を軸にする。
 
@@ -60,6 +60,10 @@ CShapes 2.0 は 1886 年より前がないので、単独では使えない。�
 - 日本は Asuka Japan、Nara Japan、Heian Japan、Kamakura Shogunate、Ashikaga Shogunate、Warring States Japan、Tokugawa Shogunate、Empire of Japan、Japan に分かれている。
 - 色の情報は元のデータにない(リポジトリのスクリプトで足す仕組みはある)。色は自前で割り当てる。
 - 作者は、領土の範囲には諸説あり、これは 1 つの版にすぎないと断っている。表示は目安だと画面で示す。
+
+## 変換した結果
+
+`scripts/build-territories.py` で `assets/history/` に変換した。頂点を 0.01 度に丸めて 379 万点、gzip で約 6.9 MB。国と行の一覧は約 1.6 MB。日本語の名前は、国 1,594 のうち 1,447 に付いた。同じ Wikidata の項目を複数の国が指している場合(時代で分けた国など)はラベルを使わず、主なものは手で名前を決めた。
 
 ## 載っていないもの
 

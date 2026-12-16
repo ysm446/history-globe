@@ -1,7 +1,7 @@
 # plan — 実装方針と優先順位
 
 作成日時: 2026-12-16 12:20
-更新日時: 2026-12-16 13:32
+更新日時: 2026-12-16 13:48
 
 下書き。目的は [goals.md](goals.md)、現在の状況は [progress.md](progress.md) を参照。
 
@@ -38,12 +38,13 @@
 - 雲は風に沿って流す(2026-12-16 決定)。既定は 1 秒に 0.2 時間分、6 時間流して元へ戻す。設定の「雲」で変えられる。風は 700 hPa(高さ約 3km)のものを使う。
 - 最初から入っているストックをアプリに同梱する。同梱する前に、元データの出典の表記とライセンスを確認する。
 
-### 3. 歴史データを決める
+### 3. 歴史データを決める(完了)
 
-Cliopatria(Seshat。紀元前 3400 年〜2024 年、CC BY 4.0)を軸にする案。比べた記録は [docs/reference/historical-data.md](../reference/historical-data.md)。
+Cliopatria(Seshat。紀元前 3400 年〜2024 年、CC BY 4.0)を使う(2026-12-16 決定)。比べた記録は [docs/reference/historical-data.md](../reference/historical-data.md)。
 
-- アプリ用の形式に変換するスクリプトを `scripts/` に置く(年ごとに引ける形にし、頂点を間引き、日本語の名前を Wikidata から足す)。
-- 出典とライセンスを `assets/licenses/` と設定の「情報」タブに記す。
+- `scripts/build-territories.py` で `assets/history/` に変換する。形式はスクリプトの冒頭に書いてある。
+- 日本語の名前は Wikidata のラベルと、手で決めた `scripts/territory-names-ja.json`。
+- 出典は `assets/licenses/cliopatria-NOTICE.txt` と、設定の「情報」タブ。
 
 ### 4. 最小の歴史表示を作る
 
